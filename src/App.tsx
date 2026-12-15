@@ -330,12 +330,38 @@ function FilterBar({ search, setSearch }: { search: string; setSearch: (s: strin
   );
 }
 
-function ProfessorDashboard({ go }: { go: (p: string) => void }) {
+function ProfessorDashboard({
+  go,
+  liveLogs,
+}: {
+  go: (p: string) => void;
+  liveLogs?: string[][];
+}) {
+  const totalStudents = students.length;
+  const totalSessions = sessions.length;
+  const totalPeriods = sessions.reduce((sum, s) => sum + s.periods, 0);
+  const avgAttendance =
+    totalStudents > 0
+      ? `${(students.reduce((sum, s) => sum + s.attendance, 0) / totalStudents).toFixed(1)}%`
+      : "—";
+  const avgScore =
+    totalStudents > 0
+      ? `${(students.reduce((sum, s) => sum + s.score, 0) / totalStudents).toFixed(1)}%`
+      : "—";
+  const pendingSessions = sessions.filter(
+    (s) => s.status === "Submitted" || s.status === "Under Review",
+  );
+  const publishedAssessments = assessments.filter(
+    (a) => a.status === "Published" || a.status === "Locked",
+  );
+  const draftAssessments = assessments.filter((a) => a.status === "Draft").length;
+  const needAttention = students.filter((s) => s.attendance < 75).length;
+
   return (
     <>
       <PageTitle
         title="Academic overview"
-        description="Semester 5 · B.Sc. Computer Science · Academic year 2026–27"
+        description="Semester 5 · Computer Science · Academic year 2026–27"
         actions={
           <>
             <Button variant="secondary" onClick={() => go("reports")}>
@@ -348,39 +374,44 @@ function ProfessorDashboard({ go }: { go: (p: string) => void }) {
         }
       />
       <div className="stats-grid">
-        <StatCard label="Total students" value="42" note="3 active sections" icon={Users} />
+        <StatCard
+          label="Total students"
+          value={String(totalStudents)}
+          note={totalStudents > 0 ? "Synced with Supabase" : "Import Excel to add"}
+          icon={Users}
+        />
         <StatCard
           label="Classes conducted"
-          value="68"
-          note="+8 this month"
+          value={String(totalSessions)}
+          note={totalSessions > 0 ? "Recorded sessions" : "No sessions yet"}
           icon={Calendar}
           tone="violet"
         />
         <StatCard
           label="Total CS periods"
-          value="142"
-          note="21 in December"
+          value={String(totalPeriods)}
+          note="Logged across sessions"
           icon={Clock3}
           tone="cyan"
         />
         <StatCard
           label="Average attendance"
-          value="86.4%"
-          note="↑ 2.1% vs last month"
+          value={avgAttendance}
+          note={totalStudents > 0 ? "Live average" : "No data yet"}
           icon={TrendingUp}
           tone="green"
         />
         <StatCard
           label="Pending approvals"
-          value="3"
-          note="Oldest: 2 days"
+          value={String(pendingSessions.length)}
+          note={pendingSessions.length > 0 ? "Awaiting review" : "All caught up"}
           icon={AlertCircle}
           tone="amber"
         />
         <StatCard
           label="Published assessments"
-          value="7"
-          note="2 drafts in progress"
+          value={String(publishedAssessments.length)}
+          note={`${draftAssessments} drafts in progress`}
           icon={BookOpen}
           tone="blue"
         />
@@ -395,7 +426,15 @@ function ProfessorDashboard({ go }: { go: (p: string) => void }) {
             </select>
           }
         >
-          <TrendChart />
+          {totalSessions > 0 ? (
+            <TrendChart />
+          ) : (
+            <div className="empty-state" style={{ padding: "32px 16px" }}>
+              <BarChart3 size={30} />
+              <h3>No attendance trend yet</h3>
+              <p>Submit attendance sessions to visualize trends here.</p>
+            </div>
+          )}
         </Card>
         <Card title="Quick actions">
           <div className="quick-grid">
@@ -427,21 +466,29 @@ function ProfessorDashboard({ go }: { go: (p: string) => void }) {
           }
         >
           <div className="compact-list">
-            {sessions.slice(0, 3).map((s, i) => (
-              <button key={s.date} onClick={() => go("review")}>
-                <span className="date-tile">
-                  <b>{s.date.split(" ")[0]}</b>Dec
-                </span>
-                <span className="grow">
-                  <strong>{s.date}</strong>
-                  <small>
-                    {s.periods} CS periods · Submitted by {s.by}
-                  </small>
-                </span>
-                <Badge>{i === 0 ? "Under Review" : "Submitted"}</Badge>
-                <ChevronRight size={16} />
-              </button>
-            ))}
+            {pendingSessions.length === 0 ? (
+              <div className="empty-state" style={{ padding: "24px 16px" }}>
+                <CheckCircle2 size={26} />
+                <p>No pending attendance approvals.</p>
+              </div>
+            ) : (
+              pendingSessions.slice(0, 3).map((s) => (
+                <button key={s.date} onClick={() => go("review")}>
+                  <span className="date-tile">
+                    <b>{s.date.split(" ")[0]}</b>
+                    {s.date.split(" ")[1] || ""}
+                  </span>
+                  <span className="grow">
+                    <strong>{s.date}</strong>
+                    <small>
+                      {s.periods} CS periods · Submitted by {s.by}
+                    </small>
+                  </span>
+                  <Badge>{s.status}</Badge>
+                  <ChevronRight size={16} />
+                </button>
+              ))
+            )}
           </div>
         </Card>
         <Card
@@ -452,60 +499,45 @@ function ProfessorDashboard({ go }: { go: (p: string) => void }) {
             </button>
           }
         >
-          <MiniBars />
+          {totalStudents > 0 ? (
+            <MiniBars />
+          ) : (
+            <div className="empty-state" style={{ padding: "24px 16px" }}>
+              <TrendingUp size={26} />
+              <p>No performance data yet.</p>
+            </div>
+          )}
           <div className="performance-foot">
             <span>
-              <b>82.6%</b> Class average
+              <b>{avgScore}</b> Class average
             </span>
             <span>
-              <b>5</b> Need attention
+              <b>{needAttention}</b> Need attention
             </span>
           </div>
         </Card>
         <Card title="Recent activity" className="span-3">
-          <div className="activity-row">
-            {[
-              [
-                "Marks published",
-                "Internal Examination 1 results published",
-                "12 min ago",
-                CheckCircle2,
-                "green",
-              ],
-              [
-                "Attendance submitted",
-                "Ananya submitted attendance for 15 Dec",
-                "42 min ago",
-                ClipboardCheck,
-                "blue",
-              ],
-              [
-                "Student updated",
-                "Contact information updated for CS018",
-                "Yesterday",
-                Users,
-                "violet",
-              ],
-              [
-                "Assessment created",
-                "Cloud Computing Seminar saved as draft",
-                "Yesterday",
-                BookOpen,
-                "amber",
-              ],
-            ].map(([t, d, time, Icon, tone]) => (
-              <div key={String(t)}>
-                <span className={`activity-icon tone-${tone}`}>
-                  <Icon size={16} />
-                </span>
-                <p>
-                  <strong>{String(t)}</strong>
-                  <small>{String(d)}</small>
-                </p>
-                <time>{String(time)}</time>
-              </div>
-            ))}
-          </div>
+          {liveLogs && liveLogs.length > 0 ? (
+            <div className="activity-row">
+              {liveLogs.slice(0, 4).map((l, idx) => (
+                <div key={`${l[1]}-${l[2]}-${idx}`}>
+                  <span className="activity-icon tone-blue">
+                    <History size={16} />
+                  </span>
+                  <p>
+                    <strong>{l[1]}</strong>
+                    <small>{l[4]}</small>
+                  </p>
+                  <time>{l[3]}</time>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="empty-state" style={{ padding: "24px 16px" }}>
+              <Activity size={26} />
+              <p>No recent activity recorded yet.</p>
+            </div>
+          )}
         </Card>
       </div>
     </>
@@ -607,7 +639,7 @@ function AttendanceReview({
       </button>
       <PageTitle
         title="Attendance review"
-        description="15 December 2026 · 3 CS periods · Submitted by Ananya Sen at 10:42 AM"
+        description="Review period-wise attendance submission before approving."
         actions={<Badge>{locked ? "Approved & Locked" : "Under Review"}</Badge>}
       />
       {locked && (
@@ -618,7 +650,7 @@ function AttendanceReview({
           <div>
             <strong>This attendance session is permanently locked</strong>
             <p>
-              Approved by Prof. Maya Iyer on 15 Dec 2026 at 11:24 AM. Attendance is now read-only.
+              Approved and locked. Attendance is now read-only.
             </p>
           </div>
           <Badge>Lock verified</Badge>
@@ -628,7 +660,7 @@ function AttendanceReview({
         <Card>
           <span>Total entries</span>
           <b>126</b>
-          <small>42 students × 3 periods</small>
+          <small>{students.length} students × 3 periods</small>
         </Card>
         <Card>
           <span>Present entries</span>
@@ -705,7 +737,7 @@ function AttendanceReview({
           <div className="review-actions">
             <Button
               variant="secondary"
-              onClick={() => notify("Session returned to Ananya Sen for correction")}
+              onClick={() => notify("Session returned for correction")}
             >
               <RefreshCw size={16} /> Return for correction
             </Button>
@@ -1234,25 +1266,50 @@ function StudentList({ go }: { go: (p: string) => void }) {
 
 function StudentProfile({ go }: { go: (p: string) => void }) {
   const [tab, setTab] = useState("Overview");
+  const student = students[0];
+  if (!student) {
+    return (
+      <>
+        <button className="back-link" onClick={() => go("students")}>
+          <ArrowLeft size={16} /> Back to students
+        </button>
+        <Card>
+          <div className="empty-state">
+            <Users size={34} />
+            <h3>No student records yet</h3>
+            <p>Import students using Excel or CSV to view individual profiles.</p>
+            <Button onClick={() => go("import")}>
+              <Upload size={16} /> Import Excel
+            </Button>
+          </div>
+        </Card>
+      </>
+    );
+  }
+  const initials = student.name
+    .split(" ")
+    .slice(0, 2)
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase();
   return (
     <>
       <button className="back-link" onClick={() => go("students")}>
         <ArrowLeft size={16} /> Back to students
       </button>
       <div className="profile-header">
-        <div className="profile-avatar">AM</div>
+        <div className="profile-avatar">{initials}</div>
         <div>
-          <div className="breadcrumbs">Student profile · CS001</div>
-          <h1>Aarav Mehta</h1>
+          <div className="breadcrumbs">Student profile · {student.roll}</div>
+          <h1>{student.name}</h1>
           <p>
-            B.Sc. Computer Science · Semester 5 · <Badge>Active</Badge>
+            Computer Science · Semester 5 · <Badge>Active</Badge>
           </p>
         </div>
         <div className="profile-contact">
           <span>
-            <Mail size={15} /> aarav.mehta@northfield.edu
+            <Mail size={15} /> {student.email}
           </span>
-          <Button variant="secondary">Edit profile</Button>
         </div>
       </div>
       <div className="tabs">
@@ -1268,18 +1325,18 @@ function StudentProfile({ go }: { go: (p: string) => void }) {
             <div className="snapshot-grid">
               <div>
                 <span>Overall attendance</span>
-                <b>94%</b>
-                <small className="success">Above class average</small>
+                <b>{student.attendance}%</b>
+                <small>{student.attendance >= 75 ? "Good standing" : "Below threshold"}</small>
               </div>
               <div>
                 <span>Assessment average</span>
-                <b>86%</b>
-                <small>Class rank: 8 of 42</small>
+                <b>{student.score}%</b>
+                <small>Out of {students.length} students</small>
               </div>
               <div>
-                <span>Assessments completed</span>
-                <b>7 / 8</b>
-                <small>1 upcoming</small>
+                <span>Assessments</span>
+                <b>{assessments.length}</b>
+                <small>Configured this term</small>
               </div>
             </div>
           </Card>
@@ -1287,43 +1344,19 @@ function StudentProfile({ go }: { go: (p: string) => void }) {
             <dl className="detail-list">
               <div>
                 <dt>Roll number</dt>
-                <dd>CS001</dd>
+                <dd>{student.roll}</dd>
               </div>
               <div>
-                <dt>Enrollment date</dt>
-                <dd>02 Aug 2024</dd>
+                <dt>Department</dt>
+                <dd>Computer Science</dd>
               </div>
               <div>
                 <dt>Academic status</dt>
                 <dd>
-                  <Badge>Good standing</Badge>
+                  <Badge>{student.attendance >= 75 ? "Good standing" : "Needs attention"}</Badge>
                 </dd>
               </div>
-              <div>
-                <dt>Advisor</dt>
-                <dd>Prof. Maya Iyer</dd>
-              </div>
             </dl>
-          </Card>
-          <Card title="Attendance history" className="span-2">
-            <TrendChart />
-          </Card>
-          <Card title="Recent results">
-            <div className="result-list">
-              {[
-                ["Internal Examination 1", "26 / 30", "86.7%"],
-                ["DBMS Practical", "18 / 20", "90%"],
-                ["Assignment", "9 / 10", "90%"],
-              ].map((r) => (
-                <div key={r[0]}>
-                  <span>
-                    <strong>{r[0]}</strong>
-                    <small>{r[1]}</small>
-                  </span>
-                  <b>{r[2]}</b>
-                </div>
-              ))}
-            </div>
           </Card>
         </div>
       )}
@@ -1333,10 +1366,9 @@ function StudentProfile({ go }: { go: (p: string) => void }) {
             <BarChart3 size={34} />
             <h3>{tab}</h3>
             <p>
-              Historical {tab.toLowerCase()} records for Aarav Mehta are summarized here for the
-              2026–27 academic year.
+              Historical {tab.toLowerCase()} records for {student.name} will appear here once
+              recorded.
             </p>
-            <Button variant="secondary">Download student report</Button>
           </div>
         </Card>
       )}
@@ -1759,6 +1791,14 @@ function ImportWorkflow({
 }
 
 function Performance() {
+  const count = students.length;
+  const avgScore =
+    count > 0 ? `${(students.reduce((s, x) => s + x.score, 0) / count).toFixed(1)}%` : "—";
+  const avgAtt =
+    count > 0 ? `${(students.reduce((s, x) => s + x.attendance, 0) / count).toFixed(1)}%` : "—";
+  const topScore =
+    count > 0 ? `${Math.max(...students.map((s) => s.score)).toFixed(1)}%` : "—";
+  const belowThreshold = students.filter((s) => s.attendance < 75).length;
   return (
     <>
       <PageTitle
@@ -1773,23 +1813,28 @@ function Performance() {
       <div className="stats-grid four">
         <StatCard
           label="Class average"
-          value="82.6%"
-          note="↑ 3.4% this term"
+          value={avgScore}
+          note={count > 0 ? `Across ${count} students` : "No data yet"}
           icon={TrendingUp}
           tone="green"
         />
         <StatCard
-          label="Top quartile"
-          value="91.2%"
-          note="11 students"
+          label="Top score"
+          value={topScore}
+          note={count > 0 ? "Highest recorded" : "No data yet"}
           icon={Sparkles}
           tone="violet"
         />
-        <StatCard label="Attendance average" value="86.4%" note="Target: 80%" icon={UserCheck} />
         <StatCard
-          label="Missing assessments"
-          value="5"
-          note="Across 4 students"
+          label="Attendance average"
+          value={avgAtt}
+          note="Target: 75%"
+          icon={UserCheck}
+        />
+        <StatCard
+          label="Below 75% attendance"
+          value={String(belowThreshold)}
+          note={belowThreshold > 0 ? "Students need attention" : "All on track"}
           icon={AlertCircle}
           tone="amber"
         />
@@ -1955,7 +2000,7 @@ function Reports({ notify }: { notify: (s: string) => void }) {
                     <strong>{r[0]}</strong>
                   </td>
                   <td>{r[1]}</td>
-                  <td>Prof. Maya Iyer</td>
+                  <td>Professor</td>
                   <td>{14 - i} Dec 2026 · 04:20 PM</td>
                   <td>
                     <Badge tone="slate">{r[0].split(".")[1].toUpperCase()}</Badge>
@@ -1975,14 +2020,25 @@ function Reports({ notify }: { notify: (s: string) => void }) {
   );
 }
 
-function UserManagement({ notify }: { notify: (s: string) => void }) {
-  const [active, setActive] = useState<Record<string, boolean>>({ a: true, v: true, n: true });
-  const users = [
-    ["Prof. Maya Iyer", "maya.iyer@northfield.edu", "Professor", "Today, 09:42 AM", "m"],
-    ["Ananya Sen", "ananya.sen@northfield.edu", "Enumerator 1", "Today, 10:42 AM", "a"],
-    ["Vikram Joshi", "vikram.joshi@northfield.edu", "Enumerator 2", "Yesterday, 03:30 PM", "v"],
-    ["Neha Kapoor", "neha.kapoor@northfield.edu", "Enumerator 3", "12 Dec, 11:06 AM", "n"],
-  ];
+function UserManagement({
+  notify,
+  userProfile,
+}: {
+  notify: (s: string) => void;
+  userProfile?: ProfileRow | null;
+}) {
+  const [active, setActive] = useState<Record<string, boolean>>({});
+  const users: string[][] = userProfile
+    ? [
+        [
+          userProfile.full_name,
+          userProfile.email,
+          userProfile.title || userProfile.role,
+          "Active session",
+          userProfile.id,
+        ],
+      ]
+    : [];
   return (
     <>
       <PageTitle
@@ -2125,11 +2181,23 @@ function AuditLogs({ liveLogs }: { liveLogs?: string[][] }) {
   );
 }
 
-function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
+function EnumeratorDashboard({
+  go,
+  userProfile,
+}: {
+  go: (p: string) => void;
+  userProfile?: ProfileRow | null;
+}) {
+  const firstName = userProfile?.full_name?.split(" ")[0] || "Enumerator";
+  const draftCount = sessions.filter((s) => s.status === "Draft").length;
+  const approvedCount = sessions.filter((s) => s.status === "Approved & Locked").length;
+  const publishedCount = assessments.filter(
+    (a) => a.status === "Published" || a.status === "Locked",
+  ).length;
   return (
     <>
       <PageTitle
-        title="Good morning, Ananya"
+        title={`Good day, ${firstName}`}
         description="Here’s your attendance workspace for Semester 5."
         actions={
           <Button onClick={() => go("mark")}>
@@ -2138,25 +2206,30 @@ function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
         }
       />
       <div className="stats-grid four">
-        <StatCard label="Total students" value="42" note="B.Sc. CS · Semester 5" icon={Users} />
         <StatCard
-          label="Pending submissions"
-          value="1"
-          note="Draft from 05 Dec"
+          label="Total students"
+          value={String(students.length)}
+          note="Computer Science · Semester 5"
+          icon={Users}
+        />
+        <StatCard
+          label="Draft sessions"
+          value={String(draftCount)}
+          note={draftCount > 0 ? "Pending submission" : "None pending"}
           icon={Clock3}
           tone="amber"
         />
         <StatCard
           label="Approved sessions"
-          value="24"
+          value={String(approvedCount)}
           note="This semester"
           icon={CheckCircle2}
           tone="green"
         />
         <StatCard
           label="Published assessments"
-          value="7"
-          note="Latest: IE 1"
+          value={String(publishedCount)}
+          note="Visible results"
           icon={BookOpen}
           tone="violet"
         />
@@ -2172,21 +2245,29 @@ function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
           }
         >
           <div className="compact-list">
-            {sessions.slice(0, 4).map((s) => (
-              <button key={s.date} onClick={() => go("history")}>
-                <span className="date-tile">
-                  <b>{s.date.split(" ")[0]}</b>Dec
-                </span>
-                <span className="grow">
-                  <strong>{s.date}</strong>
-                  <small>
-                    {s.periods} CS periods · {s.time}
-                  </small>
-                </span>
-                <Badge>{s.status}</Badge>
-                <ChevronRight size={16} />
-              </button>
-            ))}
+            {sessions.length === 0 ? (
+              <div className="empty-state" style={{ padding: "24px 16px" }}>
+                <Calendar size={26} />
+                <p>No attendance sessions recorded yet.</p>
+              </div>
+            ) : (
+              sessions.slice(0, 4).map((s) => (
+                <button key={s.date} onClick={() => go("history")}>
+                  <span className="date-tile">
+                    <b>{s.date.split(" ")[0]}</b>
+                    {s.date.split(" ")[1] || ""}
+                  </span>
+                  <span className="grow">
+                    <strong>{s.date}</strong>
+                    <small>
+                      {s.periods} CS periods · {s.time}
+                    </small>
+                  </span>
+                  <Badge>{s.status}</Badge>
+                  <ChevronRight size={16} />
+                </button>
+              ))
+            )}
           </div>
         </Card>
         <Card title="Today’s class">
@@ -2194,14 +2275,16 @@ function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
             <span>
               <Calendar size={24} />
             </span>
-            <h3>15 December 2026</h3>
-            <p>3 CS periods scheduled</p>
-            <div>
-              <span>Session status</span>
-              <Badge>Under Review</Badge>
-            </div>
-            <Button variant="secondary" onClick={() => go("history")}>
-              View submitted attendance
+            <h3>
+              {new Date().toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "long",
+                year: "numeric",
+              })}
+            </h3>
+            <p>Ready to mark attendance</p>
+            <Button variant="secondary" onClick={() => go("mark")}>
+              Mark attendance
             </Button>
           </div>
         </Card>
@@ -2306,7 +2389,7 @@ function MarkAttendance({
         return;
       }
     } else {
-      notify("Attendance submitted to Prof. Maya Iyer");
+      notify("Attendance submitted for review");
     }
     go("history");
   };
@@ -2350,7 +2433,7 @@ function MarkAttendance({
               <CheckCircle2 size={18} />
               <div>
                 <strong>No attendance session exists for this date</strong>
-                <span>You can proceed to mark attendance for all 42 students.</span>
+                <span>You can proceed to mark attendance for all {students.length} students.</span>
               </div>
             </div>
             <div className="form-actions">
@@ -2516,11 +2599,11 @@ function MarkAttendance({
               </div>
               <div>
                 <dt>Submitted by</dt>
-                <dd>Ananya Sen</dd>
+                <dd>{userProfile?.full_name || "Enumerator"}</dd>
               </div>
               <div>
                 <dt>Approval</dt>
-                <dd>Prof. Maya Iyer</dd>
+                <dd>Department Professor</dd>
               </div>
             </dl>
             <div className="submit-note">
@@ -2548,7 +2631,7 @@ function MarkAttendance({
           icon={<ClipboardCheck size={22} />}
         >
           <p>
-            This will submit attendance for <strong>16 December 2026</strong> to Prof. Maya Iyer for
+            This will submit attendance for <strong>{formatShortDate(sessionDate)}</strong> for
             review.
           </p>
           <div className="modal-actions">
@@ -2761,7 +2844,15 @@ function Directory() {
   );
 }
 
-function MyAccount() {
+function MyAccount({ userProfile }: { userProfile?: ProfileRow | null }) {
+  const displayName = userProfile?.full_name || "Account user";
+  const displayEmail = userProfile?.email || "";
+  const initials = displayName
+    .split(" ")
+    .slice(0, 2)
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase();
   return (
     <>
       <PageTitle
@@ -2771,20 +2862,20 @@ function MyAccount() {
       <div className="form-layout">
         <Card title="Profile information">
           <div className="account-profile">
-            <span className="large-avatar">AS</span>
+            <span className="large-avatar">{initials}</span>
             <div>
-              <h3>Ananya Sen</h3>
-              <p>Enumerator 1 · Active account</p>
+              <h3>{displayName}</h3>
+              <p>{userProfile?.title || "Enumerator"} · Active account</p>
             </div>
           </div>
           <div className="form-grid">
             <label>
               <span>Full name</span>
-              <input defaultValue="Ananya Sen" />
+              <input defaultValue={displayName} />
             </label>
             <label>
               <span>Email address</span>
-              <input defaultValue="ananya.sen@northfield.edu" />
+              <input defaultValue={displayEmail} disabled />
             </label>
             <label>
               <span>Role</span>
@@ -2883,7 +2974,7 @@ function Modal({
 function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
   const [role, setRole] = useState<Role>("professor");
   const [mode, setMode] = useState<"signin" | "signup">("signin");
-  const [email, setEmail] = useState("maya.iyer@northfield.edu");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [authError, setAuthError] = useState("");
@@ -2953,16 +3044,16 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
           </div>
           <div className="login-metrics">
             <div>
-              <b>42</b>
-              <span>Students enrolled</span>
+              <b>Live</b>
+              <span>Supabase Postgres</span>
             </div>
             <div>
-              <b>142</b>
-              <span>CS periods tracked</span>
+              <b>RBAC</b>
+              <span>Row-level security</span>
             </div>
             <div>
-              <b>86.4%</b>
-              <span>Avg. attendance</span>
+              <b>XLSX</b>
+              <span>Excel & CSV import</span>
             </div>
           </div>
           <small>
@@ -2985,7 +3076,6 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
               className={role === "professor" ? "active" : ""}
               onClick={() => {
                 setRole("professor");
-                if (mode === "signin") setEmail("maya.iyer@northfield.edu");
               }}
             >
               <ShieldCheck size={18} />
@@ -2998,7 +3088,6 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
               className={role === "enumerator" ? "active" : ""}
               onClick={() => {
                 setRole("enumerator");
-                if (mode === "signin") setEmail("ananya.sen@northfield.edu");
               }}
             >
               <ClipboardCheck size={18} />
@@ -3014,7 +3103,7 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
               <input
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
-                placeholder="e.g. Ananya Sen"
+                placeholder="e.g. Full Name"
               />
             </label>
           )}
@@ -3026,7 +3115,7 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@northfield.edu"
+                placeholder="you@cusat.ac.in"
               />
             </div>
           </label>
@@ -3198,7 +3287,7 @@ function AppShell({
   const content = useMemo(() => {
     if (role === "professor") {
       const pages: Record<string, React.ReactNode> = {
-        dashboard: <ProfessorDashboard go={go} />,
+        dashboard: <ProfessorDashboard go={go} liveLogs={liveLogs} />,
         attendance: <AttendanceList go={go} />,
         review: <AttendanceReview go={go} notify={notify} />,
         assessments: <AssessmentList go={go} />,
@@ -3223,13 +3312,13 @@ function AppShell({
         ),
         performance: <Performance />,
         reports: <Reports notify={notify} />,
-        users: <UserManagement notify={notify} />,
+        users: <UserManagement notify={notify} userProfile={userProfile} />,
         audit: <AuditLogs liveLogs={liveLogs} />,
       };
       return pages[page] || pages.dashboard;
     }
     const pages: Record<string, React.ReactNode> = {
-      dashboard: <EnumeratorDashboard go={go} />,
+      dashboard: <EnumeratorDashboard go={go} userProfile={userProfile} />,
       mark: (
         <MarkAttendance
           notify={notify}
@@ -3241,7 +3330,7 @@ function AppShell({
       history: <AttendanceHistory liveSessions={liveSessions} />,
       internal: <PublishedMarks />,
       directory: <Directory />,
-      account: <MyAccount />,
+      account: <MyAccount userProfile={userProfile} />,
     };
     return pages[page] || pages.dashboard;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -3299,10 +3388,21 @@ function AppShell({
             <span>Help & support</span>
           </button>
           <div className="sidebar-user">
-            <span>{role === "professor" ? "MI" : "AS"}</span>
+            <span>
+              {(userProfile?.full_name || (role === "professor" ? "Professor" : "Enumerator"))
+                .split(" ")
+                .slice(0, 2)
+                .map((n) => n[0])
+                .join("")
+                .toUpperCase()}
+            </span>
             <div>
-              <strong>{role === "professor" ? "Prof. Maya Iyer" : "Ananya Sen"}</strong>
-              <small>{role === "professor" ? "Master administrator" : "Enumerator 1"}</small>
+              <strong>
+                {userProfile?.full_name || (role === "professor" ? "Professor" : "Enumerator")}
+              </strong>
+              <small>
+                {userProfile?.title || (role === "professor" ? "Professor" : "Enumerator")}
+              </small>
             </div>
             <button onClick={onLogout}>
               <LogOut size={17} />
@@ -3330,10 +3430,21 @@ function AppShell({
               <i />
             </button>
             <button className="profile-button" onClick={() => setProfileOpen(!profileOpen)}>
-              <span>{role === "professor" ? "MI" : "AS"}</span>
+              <span>
+                {(userProfile?.full_name || (role === "professor" ? "Professor" : "Enumerator"))
+                  .split(" ")
+                  .slice(0, 2)
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase()}
+              </span>
               <div>
-                <strong>{role === "professor" ? "Maya Iyer" : "Ananya Sen"}</strong>
-                <small>{role === "professor" ? "Professor" : "Enumerator 1"}</small>
+                <strong>
+                  {userProfile?.full_name || (role === "professor" ? "Professor" : "Enumerator")}
+                </strong>
+                <small>
+                  {userProfile?.title || (role === "professor" ? "Professor" : "Enumerator")}
+                </small>
               </div>
               <ChevronDown size={15} />
             </button>
