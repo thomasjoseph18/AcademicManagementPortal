@@ -1,1 +1,10 @@
-{}
+{
+  "description": "A college portal for professors and enumerators to manage attendance, assessments, student records, academic performance, and reports in one place.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
