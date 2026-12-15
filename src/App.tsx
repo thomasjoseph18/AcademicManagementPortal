@@ -2838,7 +2838,7 @@ function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
           <GraduationCap size={29} />
         </span>
         <div>
-          <strong>Northfield College</strong>
+          <strong>Cochin University (CUSAT)</strong>
           <small>Computer Science Department</small>
         </div>
       </div>
@@ -3168,7 +3168,7 @@ function AppShell({
           </span>
           <div>
             <strong>CS Academic</strong>
-            <small>Northfield College</small>
+            <small>Cochin University (CUSAT)</small>
           </div>
         </div>
         <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)}>
@@ -3259,7 +3259,7 @@ function AppShell({
         <main className="content">
           {content}
           <footer>
-            Northfield College · CS Academic Portal ·{" "}
+            Cochin University (CUSAT) · CS Academic Portal ·{" "}
             {dbStatus === "connected"
               ? "Supabase live data"
               : dbStatus === "loading"
