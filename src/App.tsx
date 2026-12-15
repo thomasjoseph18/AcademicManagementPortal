@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as XLSX from "xlsx";
 import { isSupabaseConfigured, supabase } from "./lib/supabase";
 import {
   appendAuditLog,
@@ -10,6 +11,7 @@ import {
   fetchStudents,
   formatShortDate,
   saveAttendanceSession,
+  upsertStudents,
   type ProfileRow,
 } from "./lib/db";
 import {
@@ -60,135 +62,31 @@ import {
 type Role = "professor" | "enumerator";
 type Status = "Draft" | "Submitted" | "Under Review" | "Approved & Locked" | "Published" | "Locked";
 
-const students = [
-  {
-    roll: "CS001",
-    name: "Aarav Mehta",
-    email: "aarav.mehta@northfield.edu",
-    attendance: 94,
-    score: 86,
-  },
-  {
-    roll: "CS002",
-    name: "Diya Nair",
-    email: "diya.nair@northfield.edu",
-    attendance: 91,
-    score: 92,
-  },
-  {
-    roll: "CS003",
-    name: "Ishaan Rao",
-    email: "ishaan.rao@northfield.edu",
-    attendance: 78,
-    score: 74,
-  },
-  {
-    roll: "CS004",
-    name: "Meera Shah",
-    email: "meera.shah@northfield.edu",
-    attendance: 88,
-    score: 89,
-  },
-  {
-    roll: "CS005",
-    name: "Rohan Das",
-    email: "rohan.das@northfield.edu",
-    attendance: 72,
-    score: 68,
-  },
-  {
-    roll: "CS006",
-    name: "Sara Khan",
-    email: "sara.khan@northfield.edu",
-    attendance: 96,
-    score: 95,
-  },
-  {
-    roll: "CS007",
-    name: "Vihaan Iyer",
-    email: "vihaan.iyer@northfield.edu",
-    attendance: 84,
-    score: 81,
-  },
-];
+const students: Array<{
+  roll: string;
+  name: string;
+  email: string;
+  attendance: number;
+  score: number;
+}> = [];
 
-const sessions = [
-  {
-    date: "15 Dec 2026",
-    periods: 3,
-    by: "Ananya Sen",
-    total: 42,
-    time: "10:42 AM",
-    status: "Under Review",
-  },
-  {
-    date: "12 Dec 2026",
-    periods: 2,
-    by: "Vikram Joshi",
-    total: 42,
-    time: "02:18 PM",
-    status: "Approved & Locked",
-  },
-  {
-    date: "10 Dec 2026",
-    periods: 3,
-    by: "Neha Kapoor",
-    total: 42,
-    time: "11:06 AM",
-    status: "Approved & Locked",
-  },
-  {
-    date: "08 Dec 2026",
-    periods: 1,
-    by: "Ananya Sen",
-    total: 42,
-    time: "09:55 AM",
-    status: "Submitted",
-  },
-  {
-    date: "05 Dec 2026",
-    periods: 2,
-    by: "Vikram Joshi",
-    total: 42,
-    time: "03:30 PM",
-    status: "Draft",
-  },
-];
+const sessions: Array<{
+  date: string;
+  periods: number;
+  by: string;
+  total: number;
+  time: string;
+  status: string;
+}> = [];
 
-const assessments = [
-  {
-    name: "Internal Examination 1",
-    category: "Internal Examination",
-    date: "02 Dec 2026",
-    max: 30,
-    evaluated: 42,
-    status: "Published",
-  },
-  {
-    name: "Data Structures Assignment",
-    category: "Assignment",
-    date: "09 Dec 2026",
-    max: 10,
-    evaluated: 39,
-    status: "Draft",
-  },
-  {
-    name: "DBMS Practical",
-    category: "Practical",
-    date: "13 Dec 2026",
-    max: 20,
-    evaluated: 42,
-    status: "Locked",
-  },
-  {
-    name: "Cloud Computing Seminar",
-    category: "Seminar",
-    date: "18 Dec 2026",
-    max: 10,
-    evaluated: 0,
-    status: "Draft",
-  },
-];
+const assessments: Array<{
+  name: string;
+  category: string;
+  date: string;
+  max: number;
+  evaluated: number;
+  status: string;
+}> = [];
 
 const professorNav = [
   ["dashboard", "Overview", LayoutDashboard],
@@ -1446,8 +1344,217 @@ function StudentProfile({ go }: { go: (p: string) => void }) {
   );
 }
 
-function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: string) => void }) {
+function ImportWorkflow({
+  go,
+  notify,
+  userProfile,
+  onImported,
+}: {
+  go: (p: string) => void;
+  notify: (s: string) => void;
+  userProfile?: ProfileRow | null;
+  onImported?: () => Promise<void>;
+}) {
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [step, setStep] = useState(1);
+  const [fileName, setFileName] = useState("");
+  const [fileSize, setFileSize] = useState("");
+  const [importing, setImporting] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [validRows, setValidRows] = useState<
+    Array<{
+      roll_number: string;
+      full_name: string;
+      email: string;
+      department?: string;
+      semester?: number;
+      attendance_pct?: number;
+      avg_score?: number;
+      action: "Add" | "Update";
+    }>
+  >([]);
+  const [issues, setIssues] = useState<
+    Array<{ row: number; title: string; detail: string; kind: "Duplicate" | "Invalid" }>
+  >([]);
+  const [summary, setSummary] = useState({ total: 0, added: 0, updated: 0 });
+
+  const normalizeKey = (k: string) => k.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const getCell = (obj: Record<string, unknown>, aliases: string[]) => {
+    for (const [k, v] of Object.entries(obj)) {
+      if (aliases.includes(normalizeKey(k))) {
+        return String(v ?? "").trim();
+      }
+    }
+    return "";
+  };
+
+  const downloadTemplate = () => {
+    const ws = XLSX.utils.json_to_sheet([
+      {
+        roll_number: "CS001",
+        student_name: "Student Full Name",
+        email: "student@cusat.ac.in",
+        department: "Computer Science",
+        semester: 5,
+        attendance_pct: 100,
+        avg_score: 0,
+      },
+    ]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Students");
+    XLSX.writeFile(wb, "CUSAT_Student_Import_Template.xlsx");
+    notify("CUSAT_Student_Import_Template.xlsx downloaded");
+  };
+
+  const processFile = async (file: File) => {
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: "array" });
+      const firstSheet = workbook.SheetNames[0];
+      if (!firstSheet) {
+        notify("No worksheet found in file");
+        return;
+      }
+      const rawRows = XLSX.utils.sheet_to_json<Record<string, unknown>>(
+        workbook.Sheets[firstSheet],
+        { defval: "" },
+      );
+      if (rawRows.length === 0) {
+        notify("The uploaded file has no data rows");
+        return;
+      }
+
+      const existingRolls = new Set(students.map((s) => s.roll.toUpperCase()));
+      const seenRolls = new Set<string>();
+      const parsedValid: typeof validRows = [];
+      const parsedIssues: typeof issues = [];
+      const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+      rawRows.forEach((raw, idx) => {
+        const rowNum = idx + 2;
+        const roll = getCell(raw, [
+          "rollnumber",
+          "rollno",
+          "roll",
+          "registernumber",
+          "regno",
+          "id",
+        ]);
+        const name = getCell(raw, [
+          "studentname",
+          "fullname",
+          "name",
+          "student",
+        ]);
+        const email = getCell(raw, ["email", "emailaddress", "mail"]);
+        const department = getCell(raw, ["department", "dept"]) || "Computer Science";
+        const semesterRaw = Number(getCell(raw, ["semester", "sem"]));
+        const attRaw = getCell(raw, ["attendancepct", "attendance"]);
+        const scoreRaw = getCell(raw, ["avgscore", "score", "marks"]);
+
+        if (!roll) {
+          parsedIssues.push({
+            row: rowNum,
+            title: `Row ${rowNum} · Missing roll number`,
+            detail: "A roll number is required for every student.",
+            kind: "Invalid",
+          });
+          return;
+        }
+        if (!name) {
+          parsedIssues.push({
+            row: rowNum,
+            title: `Row ${rowNum} · Missing student name`,
+            detail: `Roll number ${roll} has no name value.`,
+            kind: "Invalid",
+          });
+          return;
+        }
+        if (!email || !emailRe.test(email)) {
+          parsedIssues.push({
+            row: rowNum,
+            title: `Row ${rowNum} · Invalid email format`,
+            detail: email ? `"${email}" is not a valid email address.` : "Email is required.",
+            kind: "Invalid",
+          });
+          return;
+        }
+        const upperRoll = roll.toUpperCase();
+        if (seenRolls.has(upperRoll)) {
+          parsedIssues.push({
+            row: rowNum,
+            title: `Row ${rowNum} · Duplicate roll number ${roll}`,
+            detail: "This roll number appeared earlier in the file and was skipped.",
+            kind: "Duplicate",
+          });
+          return;
+        }
+        seenRolls.add(upperRoll);
+
+        const attNum = attRaw !== "" ? Number(attRaw) : 100;
+        const scoreNum = scoreRaw !== "" ? Number(scoreRaw) : 0;
+
+        parsedValid.push({
+          roll_number: roll,
+          full_name: name,
+          email: email.toLowerCase(),
+          department,
+          semester:
+            Number.isFinite(semesterRaw) && semesterRaw >= 1 && semesterRaw <= 8
+              ? Math.round(semesterRaw)
+              : 5,
+          attendance_pct:
+            Number.isFinite(attNum) && attNum >= 0 && attNum <= 100 ? attNum : 100,
+          avg_score:
+            Number.isFinite(scoreNum) && scoreNum >= 0 && scoreNum <= 100 ? scoreNum : 0,
+          action: existingRolls.has(upperRoll) ? "Update" : "Add",
+        });
+      });
+
+      setFileName(file.name);
+      setFileSize(`${(file.size / 1024).toFixed(1)} KB`);
+      setValidRows(parsedValid);
+      setIssues(parsedIssues);
+      setStep(2);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Could not read Excel/CSV file");
+    }
+  };
+
+  const confirmImport = async () => {
+    if (validRows.length === 0) return;
+    setImporting(true);
+    try {
+      const added = validRows.filter((r) => r.action === "Add").length;
+      const updated = validRows.filter((r) => r.action === "Update").length;
+      if (supabase && userProfile) {
+        await upsertStudents(validRows);
+        await appendAuditLog({
+          actor_id: userProfile.id,
+          actor_name: userProfile.full_name,
+          action: "Imported students",
+          record_affected: fileName || "Student directory",
+          summary: `${added} added, ${updated} updated from Excel/CSV upload`,
+        });
+        await onImported?.();
+        notify(`${validRows.length} student records saved to Supabase`);
+      } else {
+        notify("Sign in with a Professor account to save imported records");
+        setImporting(false);
+        return;
+      }
+      setSummary({ total: validRows.length, added, updated });
+      setStep(4);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : "Import failed");
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  const addCount = validRows.filter((r) => r.action === "Add").length;
+  const updateCount = validRows.filter((r) => r.action === "Update").length;
+
   return (
     <>
       <button className="back-link" onClick={() => go("students")}>
@@ -1455,12 +1562,9 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
       </button>
       <PageTitle
         title="Import student records"
-        description="Upload, validate and confirm student data from Excel or CSV."
+        description="Upload, validate and save student data from Excel (.xlsx / .xls) or CSV."
         actions={
-          <Button
-            variant="secondary"
-            onClick={() => notify("CS_Student_Import_Template.xlsx downloaded")}
-          >
+          <Button variant="secondary" onClick={downloadTemplate}>
             <Download size={16} /> Sample template
           </Button>
         }
@@ -1475,22 +1579,61 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
       </div>
       {step === 1 && (
         <Card className="upload-card">
-          <div className="dropzone" onClick={() => setStep(2)}>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".xlsx,.xls,.csv"
+            style={{ display: "none" }}
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (file) void processFile(file);
+              e.target.value = "";
+            }}
+          />
+          <div
+            className="dropzone"
+            style={dragActive ? { borderColor: "#2563eb", background: "#eff6ff" } : undefined}
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragActive(true);
+            }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragActive(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) void processFile(file);
+            }}
+          >
             <span>
               <Upload size={26} />
             </span>
             <h3>Drop your Excel or CSV file here</h3>
-            <p>or click to browse · Maximum file size 10 MB</p>
-            <Button>Choose file</Button>
+            <p>or click to browse · Supports .xlsx, .xls, .csv</p>
+            <Button
+              onClick={(e?: React.MouseEvent) => {
+                e?.stopPropagation();
+                fileInputRef.current?.click();
+              }}
+            >
+              Choose file
+            </Button>
           </div>
           <div className="format-guide">
             <h3>Accepted column format</h3>
             <div className="column-chips">
-              {["roll_number *", "student_name *", "email *", "phone", "academic_status"].map(
-                (c) => (
-                  <code key={c}>{c}</code>
-                ),
-              )}
+              {[
+                "roll_number *",
+                "student_name *",
+                "email *",
+                "department",
+                "semester",
+                "attendance_pct",
+                "avg_score",
+              ].map((c) => (
+                <code key={c}>{c}</code>
+              ))}
             </div>
             <p>
               Required columns are marked with an asterisk. Download the sample template for the
@@ -1506,53 +1649,51 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
               <FileSpreadsheet size={22} />
             </span>
             <div>
-              <strong>CS_Students_Sem5_2026.xlsx</strong>
-              <small>42 rows · 18.4 KB · Validation complete</small>
+              <strong>{fileName}</strong>
+              <small>
+                {validRows.length + issues.length} rows · {fileSize} · Validation complete
+              </small>
             </div>
-            <Badge>Ready to review</Badge>
+            <Badge>{validRows.length > 0 ? "Ready to review" : "Fix errors"}</Badge>
           </div>
           <div className="import-stats">
             <div>
               <span>Valid records</span>
-              <b>39</b>
+              <b>{validRows.length}</b>
             </div>
             <div>
               <span>New students</span>
-              <b>6</b>
+              <b>{addCount}</b>
             </div>
             <div>
               <span>Records to update</span>
-              <b>33</b>
+              <b>{updateCount}</b>
             </div>
             <div className="warn">
               <span>Needs attention</span>
-              <b>3</b>
+              <b>{issues.length}</b>
             </div>
           </div>
-          <div className="validation-list">
-            <div>
-              <AlertCircle size={17} />
-              <span>
-                <strong>Row 14 · Duplicate roll number CS018</strong>
-                <small>Existing record will be updated with the imported values.</small>
-              </span>
-              <Badge tone="amber">Duplicate</Badge>
+          {issues.length > 0 && (
+            <div className="validation-list">
+              {issues.map((issue, idx) => (
+                <div key={`${issue.row}-${idx}`}>
+                  {issue.kind === "Duplicate" ? <AlertCircle size={17} /> : <X size={17} />}
+                  <span>
+                    <strong>{issue.title}</strong>
+                    <small>{issue.detail}</small>
+                  </span>
+                  <Badge tone={issue.kind === "Duplicate" ? "amber" : "red"}>{issue.kind}</Badge>
+                </div>
+              ))}
             </div>
-            <div>
-              <X size={17} />
-              <span>
-                <strong>Row 27 · Invalid email format</strong>
-                <small>“meera.shah@” is not a valid email address.</small>
-              </span>
-              <Badge tone="red">Invalid</Badge>
-            </div>
-          </div>
+          )}
           <div className="form-actions">
             <Button variant="secondary" onClick={() => setStep(1)}>
               Choose another file
             </Button>
-            <Button onClick={() => setStep(3)}>
-              Review 39 valid records <ArrowRight size={16} />
+            <Button disabled={validRows.length === 0} onClick={() => setStep(3)}>
+              Review {validRows.length} valid records <ArrowRight size={16} />
             </Button>
           </div>
         </Card>
@@ -1570,15 +1711,15 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
                 </tr>
               </thead>
               <tbody>
-                {students.slice(0, 5).map((s, i) => (
-                  <tr key={s.roll}>
+                {validRows.slice(0, 50).map((s) => (
+                  <tr key={s.roll_number}>
                     <td>
-                      <strong>{s.roll}</strong>
+                      <strong>{s.roll_number}</strong>
                     </td>
-                    <td>{s.name}</td>
+                    <td>{s.full_name}</td>
                     <td>{s.email}</td>
                     <td>
-                      <Badge tone={i < 2 ? "green" : "blue"}>{i < 2 ? "Add" : "Update"}</Badge>
+                      <Badge tone={s.action === "Add" ? "green" : "blue"}>{s.action}</Badge>
                     </td>
                   </tr>
                 ))}
@@ -1589,13 +1730,8 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
             <Button variant="secondary" onClick={() => setStep(2)}>
               Back
             </Button>
-            <Button
-              onClick={() => {
-                setStep(4);
-                notify("39 student records imported successfully");
-              }}
-            >
-              Confirm import
+            <Button disabled={importing} onClick={() => void confirmImport()}>
+              {importing ? "Importing..." : `Confirm import (${validRows.length})`}
             </Button>
           </div>
         </Card>
@@ -1607,8 +1743,8 @@ function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: s
           </span>
           <h2>Import completed successfully</h2>
           <p>
-            39 valid records were processed. 6 students were added and 33 existing records were
-            updated.
+            {summary.total} valid records were saved to Supabase. {summary.added} students were
+            added and {summary.updated} existing records were updated.
           </p>
           <div>
             <Button variant="secondary" onClick={() => setStep(1)}>
@@ -1921,44 +2057,7 @@ function UserManagement({ notify }: { notify: (s: string) => void }) {
 
 function AuditLogs({ liveLogs }: { liveLogs?: string[][] }) {
   const [search, setSearch] = useState("");
-  const defaultRows = [
-    [
-      "Prof. Maya Iyer",
-      "Locked attendance",
-      "Attendance · 12 Dec 2026",
-      "15 Dec 2026 · 11:24 AM",
-      "Status changed from Under Review to Approved & Locked",
-    ],
-    [
-      "Ananya Sen",
-      "Submitted attendance",
-      "Attendance · 15 Dec 2026",
-      "15 Dec 2026 · 10:42 AM",
-      "126 period entries submitted for review",
-    ],
-    [
-      "Prof. Maya Iyer",
-      "Published marks",
-      "Internal Examination 1",
-      "14 Dec 2026 · 04:16 PM",
-      "42 student results made visible",
-    ],
-    [
-      "Vikram Joshi",
-      "Updated draft",
-      "Attendance · 05 Dec 2026",
-      "13 Dec 2026 · 03:30 PM",
-      "4 attendance entries updated",
-    ],
-    [
-      "Prof. Maya Iyer",
-      "Imported students",
-      "Student directory",
-      "10 Dec 2026 · 09:12 AM",
-      "6 records added, 33 updated",
-    ],
-  ];
-  const baseRows = liveLogs && liveLogs.length > 0 ? liveLogs : defaultRows;
+  const baseRows = liveLogs ?? [];
   const rows = baseRows.filter((r) =>
     r.join(" ").toLowerCase().includes(search.trim().toLowerCase()),
   );
@@ -3021,6 +3120,7 @@ function AppShell({
     setToast(message);
     window.setTimeout(() => setToast(""), 2800);
   };
+  const [liveVersion, setLiveVersion] = useState(0);
   const refreshFromSupabase = async () => {
     if (isDemo || !supabase || !userProfile) return;
     try {
@@ -3029,45 +3129,39 @@ function AppShell({
         fetchAttendanceSessions(),
         fetchAssessments(),
       ]);
-      if (remoteStudents.length > 0) {
-        students.splice(
-          0,
-          students.length,
-          ...remoteStudents.map((s) => ({
-            roll: s.roll_number,
-            name: s.full_name,
-            email: s.email,
-            attendance: s.attendance_pct,
-            score: s.avg_score,
-          })),
-        );
-      }
-      if (remoteSessions.length > 0) {
-        const mapped = remoteSessions.map((s) => ({
-          date: formatShortDate(s.session_date),
-          periods: s.periods,
-          by: s.submitted_by_name,
-          total: s.total_students,
-          time: s.submitted_time,
-          status: s.status,
-        }));
-        sessions.splice(0, sessions.length, ...mapped);
-        setLiveSessions(mapped);
-      }
-      if (remoteAssessments.length > 0) {
-        assessments.splice(
-          0,
-          assessments.length,
-          ...remoteAssessments.map((a) => ({
-            name: a.name,
-            category: a.category,
-            date: formatShortDate(a.assessment_date),
-            max: a.max_marks,
-            evaluated: a.evaluated_count,
-            status: a.status,
-          })),
-        );
-      }
+      students.splice(
+        0,
+        students.length,
+        ...remoteStudents.map((s) => ({
+          roll: s.roll_number,
+          name: s.full_name,
+          email: s.email,
+          attendance: s.attendance_pct,
+          score: s.avg_score,
+        })),
+      );
+      const mappedSessions = remoteSessions.map((s) => ({
+        date: formatShortDate(s.session_date),
+        periods: s.periods,
+        by: s.submitted_by_name,
+        total: s.total_students,
+        time: s.submitted_time,
+        status: s.status,
+      }));
+      sessions.splice(0, sessions.length, ...mappedSessions);
+      setLiveSessions(mappedSessions);
+      assessments.splice(
+        0,
+        assessments.length,
+        ...remoteAssessments.map((a) => ({
+          name: a.name,
+          category: a.category,
+          date: formatShortDate(a.assessment_date),
+          max: a.max_marks,
+          evaluated: a.evaluated_count,
+          status: a.status,
+        })),
+      );
       if (role === "professor") {
         const remoteLogs = await fetchAuditLogs();
         setLiveLogs(
@@ -3086,6 +3180,7 @@ function AppShell({
           ]),
         );
       }
+      setLiveVersion((v) => v + 1);
       setDbStatus("connected");
     } catch {
       setDbStatus("error");
@@ -3118,7 +3213,14 @@ function AppShell({
         marks: <MarksEntry go={go} notify={notify} />,
         students: <StudentList go={go} />,
         profile: <StudentProfile go={go} />,
-        import: <ImportWorkflow go={go} notify={notify} />,
+        import: (
+          <ImportWorkflow
+            go={go}
+            notify={notify}
+            userProfile={userProfile}
+            onImported={refreshFromSupabase}
+          />
+        ),
         performance: <Performance />,
         reports: <Reports notify={notify} />,
         users: <UserManagement notify={notify} />,
@@ -3143,7 +3245,7 @@ function AppShell({
     };
     return pages[page] || pages.dashboard;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, role, liveSessions, liveLogs, userProfile?.id]);
+  }, [page, role, liveSessions, liveLogs, liveVersion, userProfile?.id]);
   const activeNav =
     page === "review"
       ? "attendance"

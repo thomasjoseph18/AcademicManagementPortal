@@ -171,6 +171,39 @@ export async function saveAttendanceSession(input: {
   return data as AttendanceSessionRow;
 }
 
+export async function upsertStudents(
+  rows: Array<{
+    roll_number: string;
+    full_name: string;
+    email: string;
+    department?: string;
+    semester?: number;
+    attendance_pct?: number;
+    avg_score?: number;
+  }>,
+): Promise<StudentRow[]> {
+  if (!supabase) throw new Error("Supabase is not configured");
+  const payload = rows.map((r) => ({
+    roll_number: r.roll_number.trim(),
+    full_name: r.full_name.trim(),
+    email: r.email.trim().toLowerCase(),
+    department: r.department?.trim() || "Computer Science",
+    semester: r.semester ?? 5,
+    attendance_pct: r.attendance_pct ?? 100,
+    avg_score: r.avg_score ?? 0,
+  }));
+  const { data, error } = await supabase
+    .from("students")
+    .upsert(payload, { onConflict: "roll_number" })
+    .select("id, roll_number, full_name, email, department, semester, attendance_pct, avg_score");
+  if (error) throw error;
+  return (data ?? []).map((s) => ({
+    ...s,
+    attendance_pct: Number(s.attendance_pct),
+    avg_score: Number(s.avg_score),
+  }));
+}
+
 export async function createAssessmentRecord(input: {
   name: string;
   category: string;
