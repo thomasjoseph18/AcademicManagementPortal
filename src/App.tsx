@@ -1,4 +1,17 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { isSupabaseConfigured, supabase } from "./lib/supabase";
+import {
+  appendAuditLog,
+  createAssessmentRecord,
+  fetchAssessments,
+  fetchAttendanceSessions,
+  fetchAuditLogs,
+  fetchCurrentProfile,
+  fetchStudents,
+  formatShortDate,
+  saveAttendanceSession,
+  type ProfileRow,
+} from "./lib/db";
 import {
   Activity,
   AlertCircle,
@@ -915,18 +928,56 @@ function AssessmentList({ go }: { go: (p: string) => void }) {
 function CreateAssessment({
   go,
   notify,
+  userProfile,
+  onCreated,
 }: {
   go: (p: string) => void;
   notify: (s: string) => void;
+  userProfile?: ProfileRow | null;
+  onCreated?: () => Promise<void>;
 }) {
   const [name, setName] = useState("");
+  const [category, setCategory] = useState("Internal Examination");
+  const [assessmentDate, setAssessmentDate] = useState("2026-12-19");
+  const [maxMarks, setMaxMarks] = useState("30");
+  const [instructions, setInstructions] = useState("");
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(false);
-  const next = () => {
+  const next = async () => {
     if (!name.trim()) {
       setError(true);
       return;
     }
-    notify("Assessment draft created");
+    if (supabase && userProfile) {
+      setSaving(true);
+      try {
+        await createAssessmentRecord({
+          name: name.trim(),
+          category,
+          assessment_date: assessmentDate,
+          max_marks: Number(maxMarks) || 30,
+          instructions: instructions.trim() || undefined,
+          status: "Draft",
+          created_by: userProfile.id,
+        });
+        await appendAuditLog({
+          actor_id: userProfile.id,
+          actor_name: userProfile.full_name,
+          action: "Created assessment",
+          record_affected: name.trim(),
+          summary: `${category} (${maxMarks} marks) saved as draft`,
+        });
+        await onCreated?.();
+        notify("Assessment draft saved to Supabase");
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Could not save assessment");
+        setSaving(false);
+        return;
+      }
+      setSaving(false);
+    } else {
+      notify("Assessment draft created");
+    }
     go("marks");
   };
   return (
@@ -955,19 +1006,21 @@ function CreateAssessment({
             </label>
             <label>
               <span>Category *</span>
-              <select>
+              <select value={category} onChange={(e) => setCategory(e.target.value)}>
                 <option>Internal Examination</option>
                 <option>Assignment</option>
                 <option>Practical</option>
                 <option>Seminar</option>
-                <option>Project</option>
                 <option>Quiz</option>
-                <option>Other</option>
               </select>
             </label>
             <label>
               <span>Assessment date *</span>
-              <input type="date" defaultValue="2026-12-19" />
+              <input
+                type="date"
+                value={assessmentDate}
+                onChange={(e) => setAssessmentDate(e.target.value)}
+              />
             </label>
             <label>
               <span>Academic term *</span>
@@ -977,7 +1030,11 @@ function CreateAssessment({
             </label>
             <label>
               <span>Maximum marks *</span>
-              <input type="number" defaultValue="30" />
+              <input
+                type="number"
+                value={maxMarks}
+                onChange={(e) => setMaxMarks(e.target.value)}
+              />
             </label>
             <label>
               <span>Weightage (%)</span>
@@ -987,16 +1044,18 @@ function CreateAssessment({
               <span>Description / instructions</span>
               <textarea
                 rows={4}
+                value={instructions}
+                onChange={(e) => setInstructions(e.target.value)}
                 placeholder="Add instructions or grading notes for this assessment..."
               />
             </label>
           </div>
           <div className="form-actions">
-            <Button variant="secondary" onClick={() => notify("Assessment saved as draft")}>
+            <Button variant="secondary" disabled={saving} onClick={() => void next()}>
               Save draft
             </Button>
-            <Button onClick={next}>
-              Create & enter marks <ArrowRight size={16} />
+            <Button disabled={saving} onClick={() => void next()}>
+              {saving ? "Saving..." : "Create & enter marks"} <ArrowRight size={16} />
             </Button>
           </div>
         </Card>
@@ -1860,8 +1919,9 @@ function UserManagement({ notify }: { notify: (s: string) => void }) {
   );
 }
 
-function AuditLogs() {
-  const rows = [
+function AuditLogs({ liveLogs }: { liveLogs?: string[][] }) {
+  const [search, setSearch] = useState("");
+  const defaultRows = [
     [
       "Prof. Maya Iyer",
       "Locked attendance",
@@ -1898,6 +1958,10 @@ function AuditLogs() {
       "6 records added, 33 updated",
     ],
   ];
+  const baseRows = liveLogs && liveLogs.length > 0 ? liveLogs : defaultRows;
+  const rows = baseRows.filter((r) =>
+    r.join(" ").toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <>
       <PageTitle
@@ -1911,7 +1975,7 @@ function AuditLogs() {
       />
       <Card>
         <div className="filter-bar">
-          <SearchBox value="" onChange={() => {}} placeholder="Search records..." />
+          <SearchBox value={search} onChange={setSearch} placeholder="Search records..." />
           <select>
             <option>All users</option>
           </select>
@@ -2091,18 +2155,60 @@ function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
   );
 }
 
-function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: string) => void }) {
+function MarkAttendance({
+  notify,
+  go,
+  userProfile,
+  onSaved,
+}: {
+  notify: (s: string) => void;
+  go: (p: string) => void;
+  userProfile?: ProfileRow | null;
+  onSaved?: () => Promise<void>;
+}) {
   const [step, setStep] = useState(1);
+  const [sessionDate, setSessionDate] = useState("2026-12-16");
   const [periods, setPeriods] = useState(3);
+  const [search, setSearch] = useState("");
   const [attendance, setAttendance] = useState<Record<string, boolean[]>>(() =>
-    Object.fromEntries(students.map((s) => [s.roll, [true, true, true]])),
+    Object.fromEntries(students.map((s) => [s.roll, [true, true, true, true]])),
   );
   const [confirm, setConfirm] = useState(false);
   const toggle = (roll: string, p: number) =>
     setAttendance({ ...attendance, [roll]: attendance[roll].map((v, i) => (i === p ? !v : v)) });
-  const submit = () => {
+  const filteredStudents = students.filter(
+    (s) =>
+      s.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+      s.roll.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+  const submit = async () => {
     setConfirm(false);
-    notify("Attendance submitted to Prof. Maya Iyer");
+    if (supabase && userProfile) {
+      try {
+        await saveAttendanceSession({
+          session_date: sessionDate,
+          periods,
+          submitted_by: userProfile.id,
+          submitted_by_name: userProfile.full_name,
+          total_students: students.length,
+          status: "Submitted",
+        });
+        await appendAuditLog({
+          actor_id: userProfile.id,
+          actor_name: userProfile.full_name,
+          action: "Submitted attendance",
+          record_affected: `Attendance · ${formatShortDate(sessionDate)}`,
+          summary: `${students.length * periods} period entries submitted for review`,
+        });
+        await onSaved?.();
+        notify("Attendance submitted to Supabase");
+      } catch (err) {
+        notify(err instanceof Error ? err.message : "Could not submit attendance");
+        return;
+      }
+    } else {
+      notify("Attendance submitted to Prof. Maya Iyer");
+    }
     go("history");
   };
   return (
@@ -2125,7 +2231,11 @@ function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: s
             <div className="form-grid">
               <label>
                 <span>Class date</span>
-                <input type="date" defaultValue="2026-12-16" />
+                <input
+                  type="date"
+                  value={sessionDate}
+                  onChange={(e) => setSessionDate(e.target.value)}
+                />
               </label>
               <label>
                 <span>Number of CS periods</span>
@@ -2176,7 +2286,7 @@ function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: s
       {step === 2 && (
         <Card>
           <div className="attendance-toolbar">
-            <SearchBox value="" onChange={() => {}} placeholder="Search student..." />
+            <SearchBox value={search} onChange={setSearch} placeholder="Search student..." />
             <span className="period-summary">
               {Array.from({ length: periods }).map((_, i) => (
                 <b key={i}>
@@ -2216,7 +2326,7 @@ function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: s
                 </tr>
               </thead>
               <tbody>
-                {students.map((s) => (
+                {filteredStudents.map((s) => (
                   <tr key={s.roll}>
                     <td>
                       <strong>{s.roll}</strong>
@@ -2354,7 +2464,15 @@ function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: s
   );
 }
 
-function AttendanceHistory() {
+function AttendanceHistory({ liveSessions }: { liveSessions?: typeof sessions }) {
+  const [search, setSearch] = useState("");
+  const baseSessions = liveSessions && liveSessions.length > 0 ? liveSessions : sessions;
+  const rows = baseSessions.filter(
+    (s) =>
+      s.date.toLowerCase().includes(search.trim().toLowerCase()) ||
+      s.by.toLowerCase().includes(search.trim().toLowerCase()) ||
+      s.status.toLowerCase().includes(search.trim().toLowerCase()),
+  );
   return (
     <>
       <PageTitle
@@ -2362,7 +2480,7 @@ function AttendanceHistory() {
         description="View your submitted, reviewed and approved attendance sessions."
       />
       <Card>
-        <FilterBar search="" setSearch={() => {}} />
+        <FilterBar search={search} setSearch={setSearch} />
         <div className="table-wrap">
           <table>
             <thead>
@@ -2376,7 +2494,7 @@ function AttendanceHistory() {
               </tr>
             </thead>
             <tbody>
-              {sessions.map((s) => (
+              {rows.map((s) => (
                 <tr key={s.date}>
                   <td>
                     <strong>{s.date}</strong>
@@ -2663,8 +2781,56 @@ function Modal({
   );
 }
 
-function Login({ onLogin }: { onLogin: (r: Role) => void }) {
+function Login({ onLogin }: { onLogin: (r: Role, demo?: boolean) => void }) {
   const [role, setRole] = useState<Role>("professor");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [email, setEmail] = useState("maya.iyer@northfield.edu");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authMessage, setAuthMessage] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleAuth = async () => {
+    setAuthError("");
+    setAuthMessage("");
+    if (!supabase) {
+      onLogin(role, true);
+      return;
+    }
+    if (!email.trim() || !password) {
+      setAuthError("Please enter your email and password.");
+      return;
+    }
+    setLoading(true);
+    try {
+      if (mode === "signin") {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) {
+          setAuthError(error.message);
+        }
+      } else {
+        const { data, error } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: { full_name: fullName.trim() || email.split("@")[0] },
+          },
+        });
+        if (error) {
+          setAuthError(error.message);
+        } else if (!data.session) {
+          setAuthMessage("Account created! Check your email to confirm your address before signing in.");
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <main className="login-page">
       <div className="login-brand">
@@ -2700,17 +2866,28 @@ function Login({ onLogin }: { onLogin: (r: Role) => void }) {
               <span>Avg. attendance</span>
             </div>
           </div>
-          <small>Demonstration portal · All records shown are fictional</small>
+          <small>
+            {isSupabaseConfigured
+              ? "Connected to Supabase backend"
+              : "Demonstration portal · All records shown are fictional"}
+          </small>
         </section>
         <section className="login-form">
           <div className="login-copy">
-            <h2>Welcome back</h2>
-            <p>Select your workspace and sign in to continue.</p>
+            <h2>{mode === "signin" ? "Welcome back" : "Create account"}</h2>
+            <p>
+              {mode === "signin"
+                ? "Sign in with Supabase Auth or explore the demo workspace."
+                : "Register a new account (defaults to Enumerator role)."}
+            </p>
           </div>
           <div className="role-switch">
             <button
               className={role === "professor" ? "active" : ""}
-              onClick={() => setRole("professor")}
+              onClick={() => {
+                setRole("professor");
+                if (mode === "signin") setEmail("maya.iyer@northfield.edu");
+              }}
             >
               <ShieldCheck size={18} />
               <span>
@@ -2720,7 +2897,10 @@ function Login({ onLogin }: { onLogin: (r: Role) => void }) {
             </button>
             <button
               className={role === "enumerator" ? "active" : ""}
-              onClick={() => setRole("enumerator")}
+              onClick={() => {
+                setRole("enumerator");
+                if (mode === "signin") setEmail("ananya.sen@northfield.edu");
+              }}
             >
               <ClipboardCheck size={18} />
               <span>
@@ -2729,33 +2909,85 @@ function Login({ onLogin }: { onLogin: (r: Role) => void }) {
               </span>
             </button>
           </div>
+          {mode === "signup" && (
+            <label>
+              <span>Full name</span>
+              <input
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="e.g. Ananya Sen"
+              />
+            </label>
+          )}
           <label>
             <span>Email address</span>
             <div className="input-icon">
               <Mail size={17} />
               <input
-                defaultValue={
-                  role === "professor" ? "maya.iyer@northfield.edu" : "ananya.sen@northfield.edu"
-                }
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@northfield.edu"
               />
             </div>
           </label>
           <label>
             <span>Password</span>
-            <input type="password" defaultValue="demopassword" />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter password"
+              onKeyDown={(e) => {
+                if (e.key === "Enter") void handleAuth();
+              }}
+            />
           </label>
+          {authError && (
+            <p style={{ color: "#dc2626", fontSize: 13, margin: 0 }}>{authError}</p>
+          )}
+          {authMessage && (
+            <p style={{ color: "#059669", fontSize: 13, margin: 0 }}>{authMessage}</p>
+          )}
           <div className="login-options">
             <label>
               <input type="checkbox" defaultChecked /> Remember me
             </label>
-            <button>Forgot password?</button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode(mode === "signin" ? "signup" : "signin");
+                setAuthError("");
+                setAuthMessage("");
+              }}
+            >
+              {mode === "signin" ? "Need an account?" : "Back to sign in"}
+            </button>
           </div>
-          <Button className="login-button" onClick={() => onLogin(role)}>
-            Sign in to {role === "professor" ? "Professor" : "Enumerator"} Portal{" "}
+          <Button
+            className="login-button"
+            disabled={loading}
+            onClick={() => void handleAuth()}
+          >
+            {loading
+              ? "Please wait..."
+              : mode === "signin"
+                ? "Sign in with Supabase"
+                : "Create Supabase account"}{" "}
             <ArrowRight size={16} />
           </Button>
+          <Button
+            variant="secondary"
+            className="login-button"
+            onClick={() => onLogin(role, true)}
+          >
+            Preview {role === "professor" ? "Professor" : "Enumerator"} Demo Mode
+          </Button>
           <p className="demo-hint">
-            <Sparkles size={14} /> Demo mode — any credentials will work
+            <Sparkles size={14} />{" "}
+            {isSupabaseConfigured
+              ? "Supabase Auth & Postgres RLS enabled"
+              : "Demo mode — configure .env.local to connect Supabase"}
           </p>
         </section>
       </div>
@@ -2763,17 +2995,106 @@ function Login({ onLogin }: { onLogin: (r: Role) => void }) {
   );
 }
 
-function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
+function AppShell({
+  role,
+  onLogout,
+  userProfile,
+  isDemo,
+}: {
+  role: Role;
+  onLogout: () => void;
+  userProfile?: ProfileRow | null;
+  isDemo?: boolean;
+}) {
   const [page, setPage] = useState("dashboard");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [profileOpen, setProfileOpen] = useState(false);
+  const [liveSessions, setLiveSessions] = useState<typeof sessions | undefined>(undefined);
+  const [liveLogs, setLiveLogs] = useState<string[][] | undefined>(undefined);
+  const [dbStatus, setDbStatus] = useState<"demo" | "loading" | "connected" | "error">(
+    isDemo || !isSupabaseConfigured ? "demo" : "loading",
+  );
   const nav = role === "professor" ? professorNav : enumeratorNav;
   const notify = (message: string) => {
     setToast(message);
     window.setTimeout(() => setToast(""), 2800);
   };
+  const refreshFromSupabase = async () => {
+    if (isDemo || !supabase || !userProfile) return;
+    try {
+      const [remoteStudents, remoteSessions, remoteAssessments] = await Promise.all([
+        fetchStudents(),
+        fetchAttendanceSessions(),
+        fetchAssessments(),
+      ]);
+      if (remoteStudents.length > 0) {
+        students.splice(
+          0,
+          students.length,
+          ...remoteStudents.map((s) => ({
+            roll: s.roll_number,
+            name: s.full_name,
+            email: s.email,
+            attendance: s.attendance_pct,
+            score: s.avg_score,
+          })),
+        );
+      }
+      if (remoteSessions.length > 0) {
+        const mapped = remoteSessions.map((s) => ({
+          date: formatShortDate(s.session_date),
+          periods: s.periods,
+          by: s.submitted_by_name,
+          total: s.total_students,
+          time: s.submitted_time,
+          status: s.status,
+        }));
+        sessions.splice(0, sessions.length, ...mapped);
+        setLiveSessions(mapped);
+      }
+      if (remoteAssessments.length > 0) {
+        assessments.splice(
+          0,
+          assessments.length,
+          ...remoteAssessments.map((a) => ({
+            name: a.name,
+            category: a.category,
+            date: formatShortDate(a.assessment_date),
+            max: a.max_marks,
+            evaluated: a.evaluated_count,
+            status: a.status,
+          })),
+        );
+      }
+      if (role === "professor") {
+        const remoteLogs = await fetchAuditLogs();
+        setLiveLogs(
+          remoteLogs.map((l) => [
+            l.actor_name,
+            l.action,
+            l.record_affected,
+            new Date(l.created_at).toLocaleString("en-GB", {
+              day: "2-digit",
+              month: "short",
+              year: "numeric",
+              hour: "2-digit",
+              minute: "2-digit",
+            }),
+            l.summary,
+          ]),
+        );
+      }
+      setDbStatus("connected");
+    } catch {
+      setDbStatus("error");
+    }
+  };
+  useEffect(() => {
+    void refreshFromSupabase();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDemo, userProfile?.id, role]);
   const go = (p: string) => {
     setPage(p);
     setMobileOpen(false);
@@ -2786,7 +3107,14 @@ function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
         attendance: <AttendanceList go={go} />,
         review: <AttendanceReview go={go} notify={notify} />,
         assessments: <AssessmentList go={go} />,
-        "create-assessment": <CreateAssessment go={go} notify={notify} />,
+        "create-assessment": (
+          <CreateAssessment
+            go={go}
+            notify={notify}
+            userProfile={userProfile}
+            onCreated={refreshFromSupabase}
+          />
+        ),
         marks: <MarksEntry go={go} notify={notify} />,
         students: <StudentList go={go} />,
         profile: <StudentProfile go={go} />,
@@ -2794,20 +3122,28 @@ function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
         performance: <Performance />,
         reports: <Reports notify={notify} />,
         users: <UserManagement notify={notify} />,
-        audit: <AuditLogs />,
+        audit: <AuditLogs liveLogs={liveLogs} />,
       };
       return pages[page] || pages.dashboard;
     }
     const pages: Record<string, React.ReactNode> = {
       dashboard: <EnumeratorDashboard go={go} />,
-      mark: <MarkAttendance notify={notify} go={go} />,
-      history: <AttendanceHistory />,
+      mark: (
+        <MarkAttendance
+          notify={notify}
+          go={go}
+          userProfile={userProfile}
+          onSaved={refreshFromSupabase}
+        />
+      ),
+      history: <AttendanceHistory liveSessions={liveSessions} />,
       internal: <PublishedMarks />,
       directory: <Directory />,
       account: <MyAccount />,
     };
     return pages[page] || pages.dashboard;
-  }, [page, role]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page, role, liveSessions, liveLogs, userProfile?.id]);
   const activeNav =
     page === "review"
       ? "attendance"
@@ -2922,7 +3258,16 @@ function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
         </header>
         <main className="content">
           {content}
-          <footer>Northfield College · CS Academic Portal · Demonstration data only</footer>
+          <footer>
+            Northfield College · CS Academic Portal ·{" "}
+            {dbStatus === "connected"
+              ? "Supabase live data"
+              : dbStatus === "loading"
+                ? "Syncing with Supabase..."
+                : dbStatus === "error"
+                  ? "Supabase sync unavailable (showing fallback data)"
+                  : "Demo preview mode"}
+          </footer>
         </main>
       </div>
       {toast && (
@@ -2940,9 +3285,61 @@ function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
 
 export default function App() {
   const [role, setRole] = useState<Role | null>(null);
+  const [isDemo, setIsDemo] = useState(false);
+  const [profile, setProfile] = useState<ProfileRow | null>(null);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let active = true;
+    const syncUser = async (userId: string | undefined) => {
+      if (!userId) {
+        if (active && !isDemo) {
+          setProfile(null);
+          setRole(null);
+        }
+        return;
+      }
+      const userProfile = await fetchCurrentProfile(userId);
+      if (active) {
+        setIsDemo(false);
+        setProfile(userProfile);
+        setRole(userProfile?.role ?? "enumerator");
+      }
+    };
+    void supabase.auth.getSession().then(({ data }) => syncUser(data.session?.user.id));
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void syncUser(session?.user.id);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, [isDemo]);
+
+  const handleLogout = async () => {
+    if (supabase && !isDemo) {
+      await supabase.auth.signOut();
+    }
+    setIsDemo(false);
+    setProfile(null);
+    setRole(null);
+  };
+
   return role ? (
-    <AppShell role={role} onLogout={() => setRole(null)} />
+    <AppShell
+      role={role}
+      userProfile={profile}
+      isDemo={isDemo}
+      onLogout={() => void handleLogout()}
+    />
   ) : (
-    <Login onLogin={setRole} />
+    <Login
+      onLogin={(r, demo) => {
+        setIsDemo(Boolean(demo));
+        setRole(r);
+      }}
+    />
   );
 }
