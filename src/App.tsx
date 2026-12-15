@@ -608,7 +608,7 @@ function AttendanceList({ go }: { go: (p: string) => void }) {
             </tbody>
           </table>
         </div>
-        <Pagination />
+        <Pagination total={rows.length} />
       </Card>
     </>
   );
@@ -794,19 +794,19 @@ function AssessmentList({ go }: { go: (p: string) => void }) {
       <div className="assessment-summary">
         <Card>
           <span>All assessments</span>
-          <b>9</b>
+          <b>{assessments.length}</b>
         </Card>
         <Card>
           <span>Drafts</span>
-          <b>2</b>
+          <b>{assessments.filter((a) => a.status === "Draft").length}</b>
         </Card>
         <Card>
           <span>Published</span>
-          <b>5</b>
+          <b>{assessments.filter((a) => a.status === "Published").length}</b>
         </Card>
         <Card>
           <span>Locked</span>
-          <b>2</b>
+          <b>{assessments.filter((a) => a.status === "Locked").length}</b>
         </Card>
       </div>
       <Card>
@@ -849,7 +849,11 @@ function AssessmentList({ go }: { go: (p: string) => void }) {
             </tbody>
           </table>
         </div>
-        <Pagination />
+        <Pagination
+          total={
+            assessments.filter((a) => a.name.toLowerCase().includes(search.toLowerCase())).length
+          }
+        />
       </Card>
     </>
   );
@@ -1258,7 +1262,13 @@ function StudentList({ go }: { go: (p: string) => void }) {
             </tbody>
           </table>
         </div>
-        <Pagination />
+        <Pagination
+          total={
+            students.filter((s) =>
+              `${s.name} ${s.roll} ${s.email}`.toLowerCase().includes(search.toLowerCase()),
+            ).length
+          }
+        />
       </Card>
     </>
   );
@@ -2175,7 +2185,7 @@ function AuditLogs({ liveLogs }: { liveLogs?: string[][] }) {
             </tbody>
           </table>
         </div>
-        <Pagination />
+        <Pagination total={rows.length} />
       </Card>
     </>
   );
@@ -2707,7 +2717,7 @@ function AttendanceHistory({ liveSessions }: { liveSessions?: typeof sessions })
             </tbody>
           </table>
         </div>
-        <Pagination />
+        <Pagination total={rows.length} />
       </Card>
     </>
   );
@@ -2925,18 +2935,16 @@ function MyAccount({ userProfile }: { userProfile?: ProfileRow | null }) {
   );
 }
 
-function Pagination() {
+function Pagination({ total = 0 }: { total?: number }) {
   return (
     <div className="pagination">
-      <span>Showing 1–5 of 12 records</span>
+      <span>{total === 0 ? "Showing 0 records" : `Showing 1–${total} of ${total} records`}</span>
       <div>
         <button disabled>
           <ChevronDown size={15} />
         </button>
         <button className="active">1</button>
-        <button>2</button>
-        <button>3</button>
-        <button>
+        <button disabled>
           <ChevronRight size={15} />
         </button>
       </div>
