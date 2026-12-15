@@ -1,3 +1,2948 @@
+import { useMemo, useState } from "react";
+import {
+  Activity,
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  BarChart3,
+  Bell,
+  BookOpen,
+  Calendar,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  Clock3,
+  Download,
+  FileBarChart,
+  FileSpreadsheet,
+  Filter,
+  GraduationCap,
+  History,
+  Home,
+  Import,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Mail,
+  Menu,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  SlidersHorizontal,
+  Sparkles,
+  TrendingUp,
+  Upload,
+  User,
+  UserCheck,
+  UserCog,
+  Users,
+  X,
+} from "lucide-react";
+
+type Role = "professor" | "enumerator";
+type Status = "Draft" | "Submitted" | "Under Review" | "Approved & Locked" | "Published" | "Locked";
+
+const students = [
+  {
+    roll: "CS001",
+    name: "Aarav Mehta",
+    email: "aarav.mehta@northfield.edu",
+    attendance: 94,
+    score: 86,
+  },
+  {
+    roll: "CS002",
+    name: "Diya Nair",
+    email: "diya.nair@northfield.edu",
+    attendance: 91,
+    score: 92,
+  },
+  {
+    roll: "CS003",
+    name: "Ishaan Rao",
+    email: "ishaan.rao@northfield.edu",
+    attendance: 78,
+    score: 74,
+  },
+  {
+    roll: "CS004",
+    name: "Meera Shah",
+    email: "meera.shah@northfield.edu",
+    attendance: 88,
+    score: 89,
+  },
+  {
+    roll: "CS005",
+    name: "Rohan Das",
+    email: "rohan.das@northfield.edu",
+    attendance: 72,
+    score: 68,
+  },
+  {
+    roll: "CS006",
+    name: "Sara Khan",
+    email: "sara.khan@northfield.edu",
+    attendance: 96,
+    score: 95,
+  },
+  {
+    roll: "CS007",
+    name: "Vihaan Iyer",
+    email: "vihaan.iyer@northfield.edu",
+    attendance: 84,
+    score: 81,
+  },
+];
+
+const sessions = [
+  {
+    date: "15 Dec 2026",
+    periods: 3,
+    by: "Ananya Sen",
+    total: 42,
+    time: "10:42 AM",
+    status: "Under Review",
+  },
+  {
+    date: "12 Dec 2026",
+    periods: 2,
+    by: "Vikram Joshi",
+    total: 42,
+    time: "02:18 PM",
+    status: "Approved & Locked",
+  },
+  {
+    date: "10 Dec 2026",
+    periods: 3,
+    by: "Neha Kapoor",
+    total: 42,
+    time: "11:06 AM",
+    status: "Approved & Locked",
+  },
+  {
+    date: "08 Dec 2026",
+    periods: 1,
+    by: "Ananya Sen",
+    total: 42,
+    time: "09:55 AM",
+    status: "Submitted",
+  },
+  {
+    date: "05 Dec 2026",
+    periods: 2,
+    by: "Vikram Joshi",
+    total: 42,
+    time: "03:30 PM",
+    status: "Draft",
+  },
+];
+
+const assessments = [
+  {
+    name: "Internal Examination 1",
+    category: "Internal Examination",
+    date: "02 Dec 2026",
+    max: 30,
+    evaluated: 42,
+    status: "Published",
+  },
+  {
+    name: "Data Structures Assignment",
+    category: "Assignment",
+    date: "09 Dec 2026",
+    max: 10,
+    evaluated: 39,
+    status: "Draft",
+  },
+  {
+    name: "DBMS Practical",
+    category: "Practical",
+    date: "13 Dec 2026",
+    max: 20,
+    evaluated: 42,
+    status: "Locked",
+  },
+  {
+    name: "Cloud Computing Seminar",
+    category: "Seminar",
+    date: "18 Dec 2026",
+    max: 10,
+    evaluated: 0,
+    status: "Draft",
+  },
+];
+
+const professorNav = [
+  ["dashboard", "Overview", LayoutDashboard],
+  ["attendance", "Attendance", ClipboardCheck],
+  ["assessments", "Assessments", BookOpen],
+  ["students", "Students", Users],
+  ["performance", "Performance", TrendingUp],
+  ["reports", "Reports & exports", FileBarChart],
+  ["users", "User management", UserCog],
+  ["audit", "Audit logs", History],
+] as const;
+
+const enumeratorNav = [
+  ["dashboard", "Dashboard", LayoutDashboard],
+  ["mark", "Mark attendance", ClipboardCheck],
+  ["history", "Attendance history", History],
+  ["internal", "Internal marks", BookOpen],
+  ["directory", "Student directory", Users],
+  ["account", "My account", User],
+] as const;
+
+function Button({
+  children,
+  onClick,
+  variant = "primary",
+  disabled = false,
+  className = "",
+  type = "button",
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  variant?: "primary" | "secondary" | "danger" | "ghost";
+  disabled?: boolean;
+  className?: string;
+  type?: "button" | "submit";
+}) {
+  return (
+    <button
+      type={type}
+      disabled={disabled}
+      onClick={onClick}
+      className={`btn btn-${variant} ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function Badge({ children, tone }: { children: React.ReactNode; tone?: string }) {
+  const value = String(children).toLowerCase();
+  const selected =
+    tone ||
+    (value.includes("lock") || value.includes("approved") || value.includes("active")
+      ? "green"
+      : value.includes("review") || value.includes("submitted") || value.includes("published")
+        ? "blue"
+        : value.includes("draft") || value.includes("pending")
+          ? "amber"
+          : value.includes("invalid") || value.includes("inactive")
+            ? "red"
+            : "slate");
+  return <span className={`badge badge-${selected}`}>{children}</span>;
+}
+
+function Card({
+  children,
+  className = "",
+  title,
+  action,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  title?: string;
+  action?: React.ReactNode;
+}) {
+  return (
+    <section className={`card ${className}`}>
+      {title && (
+        <div className="card-head">
+          <h3>{title}</h3>
+          {action}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function PageTitle({
+  title,
+  description,
+  actions,
+}: {
+  title: string;
+  description: string;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="page-title">
+      <div>
+        <div className="breadcrumbs">
+          CS Department <ChevronRight size={13} /> {title}
+        </div>
+        <h1>{title}</h1>
+        <p>{description}</p>
+      </div>
+      {actions && <div className="page-actions">{actions}</div>}
+    </div>
+  );
+}
+
+function SearchBox({
+  value,
+  onChange,
+  placeholder = "Search",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  return (
+    <label className="search">
+      <Search size={17} />
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} />
+    </label>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  note,
+  icon: Icon,
+  tone = "blue",
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: React.ElementType;
+  tone?: string;
+}) {
+  return (
+    <Card className="stat-card">
+      <div className={`stat-icon tone-${tone}`}>
+        <Icon size={19} />
+      </div>
+      <div className="stat-copy">
+        <span>{label}</span>
+        <strong>{value}</strong>
+        <small>{note}</small>
+      </div>
+    </Card>
+  );
+}
+
+function TrendChart() {
+  return (
+    <div className="chart-wrap">
+      <div className="chart-axis">
+        <span>100%</span>
+        <span>75%</span>
+        <span>50%</span>
+        <span>25%</span>
+      </div>
+      <svg viewBox="0 0 700 190" preserveAspectRatio="none" aria-label="Attendance trend chart">
+        <defs>
+          <linearGradient id="fill" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor="#2563eb" stopOpacity=".18" />
+            <stop offset="100%" stopColor="#2563eb" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <g className="grid-lines">
+          <line x1="0" x2="700" y1="20" y2="20" />
+          <line x1="0" x2="700" y1="70" y2="70" />
+          <line x1="0" x2="700" y1="120" y2="120" />
+          <line x1="0" x2="700" y1="170" y2="170" />
+        </g>
+        <path
+          d="M0 142 C70 138 90 98 155 110 S245 130 310 76 S415 96 470 60 S590 82 700 38 L700 190 L0 190Z"
+          fill="url(#fill)"
+        />
+        <path
+          d="M0 142 C70 138 90 98 155 110 S245 130 310 76 S415 96 470 60 S590 82 700 38"
+          fill="none"
+          stroke="#2563eb"
+          strokeWidth="3"
+        />
+        {[
+          ["0", "142"],
+          ["155", "110"],
+          ["310", "76"],
+          ["470", "60"],
+          ["700", "38"],
+        ].map(([cx, cy]) => (
+          <circle key={cx} cx={cx} cy={cy} r="4.5" fill="#fff" stroke="#2563eb" strokeWidth="3" />
+        ))}
+      </svg>
+      <div className="chart-labels">
+        <span>Aug</span>
+        <span>Sep</span>
+        <span>Oct</span>
+        <span>Nov</span>
+        <span>Dec</span>
+      </div>
+    </div>
+  );
+}
+
+function MiniBars() {
+  const bars = [72, 88, 65, 91, 83, 76];
+  return (
+    <div className="mini-bars">
+      {bars.map((h, i) => (
+        <div className="bar-column" key={i}>
+          <div className="bar" style={{ height: `${h}%` }} />
+          <span>{["IE 1", "ASG", "Quiz", "Prac", "Sem", "Proj"][i]}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function FilterBar({ search, setSearch }: { search: string; setSearch: (s: string) => void }) {
+  return (
+    <div className="filter-bar">
+      <SearchBox value={search} onChange={setSearch} placeholder="Search records..." />
+      <select>
+        <option>Semester 5 · 2026–27</option>
+        <option>Semester 4 · 2025–26</option>
+      </select>
+      <select>
+        <option>All statuses</option>
+        <option>Draft</option>
+        <option>Submitted</option>
+        <option>Approved & Locked</option>
+      </select>
+      <button className="icon-btn">
+        <SlidersHorizontal size={17} /> Filters
+      </button>
+    </div>
+  );
+}
+
+function ProfessorDashboard({ go }: { go: (p: string) => void }) {
+  return (
+    <>
+      <PageTitle
+        title="Academic overview"
+        description="Semester 5 · B.Sc. Computer Science · Academic year 2026–27"
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => go("reports")}>
+              <Download size={16} /> Download report
+            </Button>
+            <Button onClick={() => go("attendance")}>
+              <Plus size={16} /> New session
+            </Button>
+          </>
+        }
+      />
+      <div className="stats-grid">
+        <StatCard label="Total students" value="42" note="3 active sections" icon={Users} />
+        <StatCard
+          label="Classes conducted"
+          value="68"
+          note="+8 this month"
+          icon={Calendar}
+          tone="violet"
+        />
+        <StatCard
+          label="Total CS periods"
+          value="142"
+          note="21 in December"
+          icon={Clock3}
+          tone="cyan"
+        />
+        <StatCard
+          label="Average attendance"
+          value="86.4%"
+          note="↑ 2.1% vs last month"
+          icon={TrendingUp}
+          tone="green"
+        />
+        <StatCard
+          label="Pending approvals"
+          value="3"
+          note="Oldest: 2 days"
+          icon={AlertCircle}
+          tone="amber"
+        />
+        <StatCard
+          label="Published assessments"
+          value="7"
+          note="2 drafts in progress"
+          icon={BookOpen}
+          tone="blue"
+        />
+      </div>
+      <div className="dashboard-grid">
+        <Card
+          title="Attendance trend"
+          className="span-2"
+          action={
+            <select className="small-select">
+              <option>Last 5 months</option>
+            </select>
+          }
+        >
+          <TrendChart />
+        </Card>
+        <Card title="Quick actions">
+          <div className="quick-grid">
+            {[
+              [ClipboardCheck, "Create session", "attendance"],
+              [ShieldCheck, "Review attendance", "review"],
+              [BookOpen, "Create assessment", "create-assessment"],
+              [Users, "Add student", "students"],
+              [Upload, "Import Excel", "import"],
+              [Download, "Download reports", "reports"],
+            ].map(([Icon, label, page]) => (
+              <button key={String(label)} onClick={() => go(String(page))}>
+                <span>
+                  <Icon size={17} />
+                </span>
+                {String(label)}
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </Card>
+        <Card
+          title="Pending approvals"
+          className="span-2"
+          action={
+            <button className="link" onClick={() => go("attendance")}>
+              View all <ArrowRight size={14} />
+            </button>
+          }
+        >
+          <div className="compact-list">
+            {sessions.slice(0, 3).map((s, i) => (
+              <button key={s.date} onClick={() => go("review")}>
+                <span className="date-tile">
+                  <b>{s.date.split(" ")[0]}</b>Dec
+                </span>
+                <span className="grow">
+                  <strong>{s.date}</strong>
+                  <small>
+                    {s.periods} CS periods · Submitted by {s.by}
+                  </small>
+                </span>
+                <Badge>{i === 0 ? "Under Review" : "Submitted"}</Badge>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </div>
+        </Card>
+        <Card
+          title="Class performance"
+          action={
+            <button className="link" onClick={() => go("performance")}>
+              Full analysis <ArrowRight size={14} />
+            </button>
+          }
+        >
+          <MiniBars />
+          <div className="performance-foot">
+            <span>
+              <b>82.6%</b> Class average
+            </span>
+            <span>
+              <b>5</b> Need attention
+            </span>
+          </div>
+        </Card>
+        <Card title="Recent activity" className="span-3">
+          <div className="activity-row">
+            {[
+              [
+                "Marks published",
+                "Internal Examination 1 results published",
+                "12 min ago",
+                CheckCircle2,
+                "green",
+              ],
+              [
+                "Attendance submitted",
+                "Ananya submitted attendance for 15 Dec",
+                "42 min ago",
+                ClipboardCheck,
+                "blue",
+              ],
+              [
+                "Student updated",
+                "Contact information updated for CS018",
+                "Yesterday",
+                Users,
+                "violet",
+              ],
+              [
+                "Assessment created",
+                "Cloud Computing Seminar saved as draft",
+                "Yesterday",
+                BookOpen,
+                "amber",
+              ],
+            ].map(([t, d, time, Icon, tone]) => (
+              <div key={String(t)}>
+                <span className={`activity-icon tone-${tone}`}>
+                  <Icon size={16} />
+                </span>
+                <p>
+                  <strong>{String(t)}</strong>
+                  <small>{String(d)}</small>
+                </p>
+                <time>{String(time)}</time>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function AttendanceList({ go }: { go: (p: string) => void }) {
+  const [search, setSearch] = useState("");
+  const rows = sessions.filter((s) =>
+    `${s.date} ${s.by}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <PageTitle
+        title="Attendance management"
+        description="Review, approve and audit classroom attendance sessions."
+        actions={
+          <Button onClick={() => go("review")}>
+            <Plus size={16} /> Create attendance session
+          </Button>
+        }
+      />
+      <Card>
+        <FilterBar search={search} setSearch={setSearch} />
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>CS periods</th>
+                <th>Submitted by</th>
+                <th>Students</th>
+                <th>Submission time</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((s) => (
+                <tr key={s.date}>
+                  <td>
+                    <strong>{s.date}</strong>
+                  </td>
+                  <td>{s.periods} periods</td>
+                  <td>
+                    <span className="person">
+                      <i>
+                        {s.by
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")}
+                      </i>
+                      {s.by}
+                    </span>
+                  </td>
+                  <td>{s.total}</td>
+                  <td>{s.time}</td>
+                  <td>
+                    <Badge>{s.status}</Badge>
+                  </td>
+                  <td>
+                    <button className="table-action" onClick={() => go("review")}>
+                      Review <ChevronRight size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination />
+      </Card>
+    </>
+  );
+}
+
+function AttendanceReview({
+  go,
+  notify,
+}: {
+  go: (p: string) => void;
+  notify: (s: string) => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [search, setSearch] = useState("");
+  const data = students.filter((s) =>
+    `${s.roll} ${s.name}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const lock = () => {
+    setConfirm(false);
+    setLocked(true);
+    notify("Attendance approved and permanently locked");
+  };
+  return (
+    <>
+      <button className="back-link" onClick={() => go("attendance")}>
+        <ArrowLeft size={16} /> Back to attendance
+      </button>
+      <PageTitle
+        title="Attendance review"
+        description="15 December 2026 · 3 CS periods · Submitted by Ananya Sen at 10:42 AM"
+        actions={<Badge>{locked ? "Approved & Locked" : "Under Review"}</Badge>}
+      />
+      {locked && (
+        <div className="lock-banner">
+          <span>
+            <Lock size={20} />
+          </span>
+          <div>
+            <strong>This attendance session is permanently locked</strong>
+            <p>
+              Approved by Prof. Maya Iyer on 15 Dec 2026 at 11:24 AM. Attendance is now read-only.
+            </p>
+          </div>
+          <Badge>Lock verified</Badge>
+        </div>
+      )}
+      <div className="review-stats">
+        <Card>
+          <span>Total entries</span>
+          <b>126</b>
+          <small>42 students × 3 periods</small>
+        </Card>
+        <Card>
+          <span>Present entries</span>
+          <b>113</b>
+          <small className="success">89.7% attendance</small>
+        </Card>
+        <Card>
+          <span>Absent entries</span>
+          <b>13</b>
+          <small>Across all periods</small>
+        </Card>
+        <Card>
+          <span>Missing entries</span>
+          <b>0</b>
+          <small className="success">
+            <Check size={13} /> Complete
+          </small>
+        </Card>
+      </div>
+      <Card>
+        <div className="filter-bar">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search student..." />
+          <select>
+            <option>All periods</option>
+            <option>Period 1</option>
+            <option>Period 2</option>
+            <option>Period 3</option>
+          </select>
+          <Button
+            variant="secondary"
+            onClick={() => notify("Attendance_15-Dec-2026.xlsx exported")}
+          >
+            <Download size={16} /> Export Excel
+          </Button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Roll number</th>
+                <th>Student name</th>
+                <th>Period 1</th>
+                <th>Period 2</th>
+                <th>Period 3</th>
+                <th>Total present</th>
+                <th>Attendance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.map((s, i) => (
+                <tr key={s.roll}>
+                  <td>
+                    <strong>{s.roll}</strong>
+                  </td>
+                  <td>{s.name}</td>
+                  {[0, 1, 2].map((p) => (
+                    <td key={p}>
+                      <span className={`attendance-dot ${i === 4 && p === 1 ? "absent" : ""}`}>
+                        {i === 4 && p === 1 ? <X size={14} /> : <Check size={14} />}{" "}
+                        {i === 4 && p === 1 ? "Absent" : "Present"}
+                      </span>
+                    </td>
+                  ))}
+                  <td>{i === 4 ? "2 / 3" : "3 / 3"}</td>
+                  <td>
+                    <strong>{i === 4 ? "66.7%" : "100%"}</strong>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {!locked && (
+          <div className="review-actions">
+            <Button
+              variant="secondary"
+              onClick={() => notify("Session returned to Ananya Sen for correction")}
+            >
+              <RefreshCw size={16} /> Return for correction
+            </Button>
+            <Button onClick={() => setConfirm(true)}>
+              <Lock size={16} /> Confirm & lock attendance
+            </Button>
+          </div>
+        )}
+      </Card>
+      {confirm && (
+        <Modal
+          title="Permanently lock attendance"
+          onClose={() => setConfirm(false)}
+          icon={<Lock size={22} />}
+        >
+          <p>
+            You are approving attendance for <strong>15 December 2026</strong>. Once confirmed, this
+            session becomes read-only and cannot be changed through normal operations.
+          </p>
+          <div className="modal-warning">
+            <AlertCircle size={18} />
+            <span>
+              Please verify all 126 entries before continuing. This action will be recorded in the
+              audit log.
+            </span>
+          </div>
+          <div className="modal-actions">
+            <Button variant="secondary" onClick={() => setConfirm(false)}>
+              Cancel
+            </Button>
+            <Button onClick={lock}>
+              <Lock size={16} /> Approve & permanently lock
+            </Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function AssessmentList({ go }: { go: (p: string) => void }) {
+  const [search, setSearch] = useState("");
+  return (
+    <>
+      <PageTitle
+        title="Internal assessments"
+        description="Create, evaluate, publish and lock academic assessments."
+        actions={
+          <Button onClick={() => go("create-assessment")}>
+            <Plus size={16} /> Create assessment
+          </Button>
+        }
+      />
+      <div className="assessment-summary">
+        <Card>
+          <span>All assessments</span>
+          <b>9</b>
+        </Card>
+        <Card>
+          <span>Drafts</span>
+          <b>2</b>
+        </Card>
+        <Card>
+          <span>Published</span>
+          <b>5</b>
+        </Card>
+        <Card>
+          <span>Locked</span>
+          <b>2</b>
+        </Card>
+      </div>
+      <Card>
+        <FilterBar search={search} setSearch={setSearch} />
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Assessment</th>
+                <th>Category</th>
+                <th>Date</th>
+                <th>Maximum marks</th>
+                <th>Evaluated</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {assessments
+                .filter((a) => a.name.toLowerCase().includes(search.toLowerCase()))
+                .map((a) => (
+                  <tr key={a.name}>
+                    <td>
+                      <strong>{a.name}</strong>
+                    </td>
+                    <td>{a.category}</td>
+                    <td>{a.date}</td>
+                    <td>{a.max}</td>
+                    <td>{a.evaluated} / 42</td>
+                    <td>
+                      <Badge>{a.status}</Badge>
+                    </td>
+                    <td>
+                      <button className="table-action" onClick={() => go("marks")}>
+                        {a.evaluated ? "Open marks" : "Start entry"} <ChevronRight size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination />
+      </Card>
+    </>
+  );
+}
+
+function CreateAssessment({
+  go,
+  notify,
+}: {
+  go: (p: string) => void;
+  notify: (s: string) => void;
+}) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState(false);
+  const next = () => {
+    if (!name.trim()) {
+      setError(true);
+      return;
+    }
+    notify("Assessment draft created");
+    go("marks");
+  };
+  return (
+    <>
+      <button className="back-link" onClick={() => go("assessments")}>
+        <ArrowLeft size={16} /> Back to assessments
+      </button>
+      <PageTitle
+        title="Create assessment"
+        description="Configure the assessment details and continue to student marks entry."
+      />
+      <div className="form-layout">
+        <Card title="Assessment details">
+          <div className="form-grid">
+            <label className={error ? "field-error" : ""}>
+              <span>Assessment name *</span>
+              <input
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError(false);
+                }}
+                placeholder="e.g. Internal Examination 2"
+              />
+              {error && <small>Please enter an assessment name.</small>}
+            </label>
+            <label>
+              <span>Category *</span>
+              <select>
+                <option>Internal Examination</option>
+                <option>Assignment</option>
+                <option>Practical</option>
+                <option>Seminar</option>
+                <option>Project</option>
+                <option>Quiz</option>
+                <option>Other</option>
+              </select>
+            </label>
+            <label>
+              <span>Assessment date *</span>
+              <input type="date" defaultValue="2026-12-19" />
+            </label>
+            <label>
+              <span>Academic term *</span>
+              <select>
+                <option>Semester 5 · 2026–27</option>
+              </select>
+            </label>
+            <label>
+              <span>Maximum marks *</span>
+              <input type="number" defaultValue="30" />
+            </label>
+            <label>
+              <span>Weightage (%)</span>
+              <input type="number" defaultValue="20" />
+            </label>
+            <label className="full">
+              <span>Description / instructions</span>
+              <textarea
+                rows={4}
+                placeholder="Add instructions or grading notes for this assessment..."
+              />
+            </label>
+          </div>
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => notify("Assessment saved as draft")}>
+              Save draft
+            </Button>
+            <Button onClick={next}>
+              Create & enter marks <ArrowRight size={16} />
+            </Button>
+          </div>
+        </Card>
+        <Card title="Publishing workflow" className="side-guide">
+          <div className="workflow-step active">
+            <b>1</b>
+            <div>
+              <strong>Configure</strong>
+              <span>Set details and grading criteria</span>
+            </div>
+          </div>
+          <div className="workflow-step">
+            <b>2</b>
+            <div>
+              <strong>Enter marks</strong>
+              <span>Evaluate all enrolled students</span>
+            </div>
+          </div>
+          <div className="workflow-step">
+            <b>3</b>
+            <div>
+              <strong>Publish</strong>
+              <span>Make results visible to enumerators</span>
+            </div>
+          </div>
+          <div className="workflow-step">
+            <b>4</b>
+            <div>
+              <strong>Lock</strong>
+              <span>Make results permanently read-only</span>
+            </div>
+          </div>
+          <div className="info-note">
+            <ShieldCheck size={18} />
+            <p>Results remain private until you explicitly publish them.</p>
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function MarksEntry({ go, notify }: { go: (p: string) => void; notify: (s: string) => void }) {
+  const [published, setPublished] = useState(false);
+  const [locked, setLocked] = useState(false);
+  const [search, setSearch] = useState("");
+  const [marks, setMarks] = useState<Record<string, string>>({
+    CS001: "26",
+    CS002: "28",
+    CS003: "24",
+    CS004: "31",
+    CS005: "19",
+    CS006: "29",
+    CS007: "25",
+  });
+  return (
+    <>
+      <button className="back-link" onClick={() => go("assessments")}>
+        <ArrowLeft size={16} /> Back to assessments
+      </button>
+      <PageTitle
+        title="Internal Examination 2"
+        description="Internal Examination · 30 marks · 19 December 2026"
+        actions={<Badge>{locked ? "Locked" : published ? "Published" : "Draft"}</Badge>}
+      />
+      {published && (
+        <div className={`publish-banner ${locked ? "locked" : ""}`}>
+          <span>{locked ? <Lock size={19} /> : <CheckCircle2 size={19} />}</span>
+          <div>
+            <strong>{locked ? "Assessment is permanently locked" : "Marks are published"}</strong>
+            <p>
+              {locked
+                ? "Published results are now read-only."
+                : "Enumerators can now view these results. You can lock them after final verification."}
+            </p>
+          </div>
+        </div>
+      )}
+      <Card>
+        <div className="filter-bar">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search student..." />
+          <button className="icon-btn" onClick={() => notify("Bulk entry mode enabled")}>
+            <FileSpreadsheet size={17} /> Bulk marks entry
+          </button>
+          <Button
+            variant="secondary"
+            onClick={() => notify("Internal_Examination_2.xlsx exported")}
+          >
+            <Download size={16} /> Excel
+          </Button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Roll number</th>
+                <th>Student name</th>
+                <th>Marks obtained</th>
+                <th>Maximum</th>
+                <th>Remarks</th>
+              </tr>
+            </thead>
+            <tbody>
+              {students
+                .filter((s) => `${s.roll} ${s.name}`.toLowerCase().includes(search.toLowerCase()))
+                .map((s) => {
+                  const invalid = Number(marks[s.roll]) > 30;
+                  return (
+                    <tr key={s.roll}>
+                      <td>
+                        <strong>{s.roll}</strong>
+                      </td>
+                      <td>{s.name}</td>
+                      <td>
+                        <div className="marks-field">
+                          <input
+                            disabled={locked}
+                            className={invalid ? "invalid" : ""}
+                            value={marks[s.roll] ?? ""}
+                            onChange={(e) => setMarks({ ...marks, [s.roll]: e.target.value })}
+                          />
+                          {invalid && <span>Maximum is 30</span>}
+                        </div>
+                      </td>
+                      <td>30</td>
+                      <td>
+                        <input
+                          disabled={locked}
+                          className="remark-input"
+                          defaultValue={
+                            invalid ? "Verify marks" : s.score > 90 ? "Excellent work" : ""
+                          }
+                          placeholder="Optional remark"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </div>
+        <div className="review-actions">
+          <span className="missing-note">
+            <AlertCircle size={15} /> 0 missing · 1 validation issue
+          </span>
+          <div>
+            <Button
+              variant="secondary"
+              disabled={locked}
+              onClick={() => notify("Marks saved as draft")}
+            >
+              Save draft
+            </Button>
+            {!published ? (
+              <Button
+                onClick={() => {
+                  setPublished(true);
+                  notify("Marks published to enumerators");
+                }}
+                disabled={Object.values(marks).some((m) => Number(m) > 30)}
+              >
+                Publish marks
+              </Button>
+            ) : (
+              <Button
+                disabled={locked}
+                onClick={() => {
+                  setLocked(true);
+                  notify("Assessment permanently locked");
+                }}
+              >
+                <Lock size={16} /> Lock assessment
+              </Button>
+            )}
+          </div>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function StudentList({ go }: { go: (p: string) => void }) {
+  const [search, setSearch] = useState("");
+  return (
+    <>
+      <PageTitle
+        title="Student management"
+        description="Manage enrolled students, contact details and academic records."
+        actions={
+          <>
+            <Button variant="secondary" onClick={() => go("import")}>
+              <Import size={16} /> Import Excel
+            </Button>
+            <Button>
+              <Plus size={16} /> Add student
+            </Button>
+          </>
+        }
+      />
+      <Card>
+        <div className="filter-bar">
+          <SearchBox
+            value={search}
+            onChange={setSearch}
+            placeholder="Search by name, roll number or email..."
+          />
+          <select>
+            <option>All academic statuses</option>
+            <option>Good standing</option>
+            <option>Needs attention</option>
+          </select>
+          <Button variant="secondary">
+            <Download size={16} /> Export Excel
+          </Button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Roll number</th>
+                <th>Student</th>
+                <th>Email</th>
+                <th>Attendance</th>
+                <th>Academic status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {students
+                .filter((s) =>
+                  `${s.name} ${s.roll} ${s.email}`.toLowerCase().includes(search.toLowerCase()),
+                )
+                .map((s) => (
+                  <tr key={s.roll}>
+                    <td>
+                      <strong>{s.roll}</strong>
+                    </td>
+                    <td>
+                      <span className="person">
+                        <i>
+                          {s.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .join("")}
+                        </i>
+                        <strong>{s.name}</strong>
+                      </span>
+                    </td>
+                    <td>{s.email}</td>
+                    <td>
+                      <span className="progress-cell">
+                        <span>
+                          <i style={{ width: `${s.attendance}%` }} />
+                        </span>
+                        <b>{s.attendance}%</b>
+                      </span>
+                    </td>
+                    <td>
+                      <Badge tone={s.attendance < 75 ? "amber" : "green"}>
+                        {s.attendance < 75 ? "Needs attention" : "Good standing"}
+                      </Badge>
+                    </td>
+                    <td>
+                      <button className="table-action" onClick={() => go("profile")}>
+                        View profile <ChevronRight size={15} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination />
+      </Card>
+    </>
+  );
+}
+
+function StudentProfile({ go }: { go: (p: string) => void }) {
+  const [tab, setTab] = useState("Overview");
+  return (
+    <>
+      <button className="back-link" onClick={() => go("students")}>
+        <ArrowLeft size={16} /> Back to students
+      </button>
+      <div className="profile-header">
+        <div className="profile-avatar">AM</div>
+        <div>
+          <div className="breadcrumbs">Student profile · CS001</div>
+          <h1>Aarav Mehta</h1>
+          <p>
+            B.Sc. Computer Science · Semester 5 · <Badge>Active</Badge>
+          </p>
+        </div>
+        <div className="profile-contact">
+          <span>
+            <Mail size={15} /> aarav.mehta@northfield.edu
+          </span>
+          <Button variant="secondary">Edit profile</Button>
+        </div>
+      </div>
+      <div className="tabs">
+        {["Overview", "Attendance", "Internal marks", "Academic performance"].map((t) => (
+          <button className={tab === t ? "active" : ""} onClick={() => setTab(t)} key={t}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === "Overview" && (
+        <div className="profile-grid">
+          <Card title="Academic snapshot" className="span-2">
+            <div className="snapshot-grid">
+              <div>
+                <span>Overall attendance</span>
+                <b>94%</b>
+                <small className="success">Above class average</small>
+              </div>
+              <div>
+                <span>Assessment average</span>
+                <b>86%</b>
+                <small>Class rank: 8 of 42</small>
+              </div>
+              <div>
+                <span>Assessments completed</span>
+                <b>7 / 8</b>
+                <small>1 upcoming</small>
+              </div>
+            </div>
+          </Card>
+          <Card title="Student information">
+            <dl className="detail-list">
+              <div>
+                <dt>Roll number</dt>
+                <dd>CS001</dd>
+              </div>
+              <div>
+                <dt>Enrollment date</dt>
+                <dd>02 Aug 2024</dd>
+              </div>
+              <div>
+                <dt>Academic status</dt>
+                <dd>
+                  <Badge>Good standing</Badge>
+                </dd>
+              </div>
+              <div>
+                <dt>Advisor</dt>
+                <dd>Prof. Maya Iyer</dd>
+              </div>
+            </dl>
+          </Card>
+          <Card title="Attendance history" className="span-2">
+            <TrendChart />
+          </Card>
+          <Card title="Recent results">
+            <div className="result-list">
+              {[
+                ["Internal Examination 1", "26 / 30", "86.7%"],
+                ["DBMS Practical", "18 / 20", "90%"],
+                ["Assignment", "9 / 10", "90%"],
+              ].map((r) => (
+                <div key={r[0]}>
+                  <span>
+                    <strong>{r[0]}</strong>
+                    <small>{r[1]}</small>
+                  </span>
+                  <b>{r[2]}</b>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      )}
+      {tab !== "Overview" && (
+        <Card className="tab-content">
+          <div className="empty-state">
+            <BarChart3 size={34} />
+            <h3>{tab}</h3>
+            <p>
+              Historical {tab.toLowerCase()} records for Aarav Mehta are summarized here for the
+              2026–27 academic year.
+            </p>
+            <Button variant="secondary">Download student report</Button>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function ImportWorkflow({ go, notify }: { go: (p: string) => void; notify: (s: string) => void }) {
+  const [step, setStep] = useState(1);
+  return (
+    <>
+      <button className="back-link" onClick={() => go("students")}>
+        <ArrowLeft size={16} /> Back to students
+      </button>
+      <PageTitle
+        title="Import student records"
+        description="Upload, validate and confirm student data from Excel or CSV."
+        actions={
+          <Button
+            variant="secondary"
+            onClick={() => notify("CS_Student_Import_Template.xlsx downloaded")}
+          >
+            <Download size={16} /> Sample template
+          </Button>
+        }
+      />
+      <div className="stepper">
+        {["Upload file", "Validate data", "Review changes", "Import summary"].map((s, i) => (
+          <div className={step > i ? "active" : ""} key={s}>
+            <b>{step > i + 1 ? <Check size={14} /> : i + 1}</b>
+            <span>{s}</span>
+          </div>
+        ))}
+      </div>
+      {step === 1 && (
+        <Card className="upload-card">
+          <div className="dropzone" onClick={() => setStep(2)}>
+            <span>
+              <Upload size={26} />
+            </span>
+            <h3>Drop your Excel or CSV file here</h3>
+            <p>or click to browse · Maximum file size 10 MB</p>
+            <Button>Choose file</Button>
+          </div>
+          <div className="format-guide">
+            <h3>Accepted column format</h3>
+            <div className="column-chips">
+              {["roll_number *", "student_name *", "email *", "phone", "academic_status"].map(
+                (c) => (
+                  <code key={c}>{c}</code>
+                ),
+              )}
+            </div>
+            <p>
+              Required columns are marked with an asterisk. Download the sample template for the
+              recommended structure.
+            </p>
+          </div>
+        </Card>
+      )}
+      {step === 2 && (
+        <Card>
+          <div className="validation-head">
+            <span className="file-icon">
+              <FileSpreadsheet size={22} />
+            </span>
+            <div>
+              <strong>CS_Students_Sem5_2026.xlsx</strong>
+              <small>42 rows · 18.4 KB · Validation complete</small>
+            </div>
+            <Badge>Ready to review</Badge>
+          </div>
+          <div className="import-stats">
+            <div>
+              <span>Valid records</span>
+              <b>39</b>
+            </div>
+            <div>
+              <span>New students</span>
+              <b>6</b>
+            </div>
+            <div>
+              <span>Records to update</span>
+              <b>33</b>
+            </div>
+            <div className="warn">
+              <span>Needs attention</span>
+              <b>3</b>
+            </div>
+          </div>
+          <div className="validation-list">
+            <div>
+              <AlertCircle size={17} />
+              <span>
+                <strong>Row 14 · Duplicate roll number CS018</strong>
+                <small>Existing record will be updated with the imported values.</small>
+              </span>
+              <Badge tone="amber">Duplicate</Badge>
+            </div>
+            <div>
+              <X size={17} />
+              <span>
+                <strong>Row 27 · Invalid email format</strong>
+                <small>“meera.shah@” is not a valid email address.</small>
+              </span>
+              <Badge tone="red">Invalid</Badge>
+            </div>
+          </div>
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => setStep(1)}>
+              Choose another file
+            </Button>
+            <Button onClick={() => setStep(3)}>
+              Review 39 valid records <ArrowRight size={16} />
+            </Button>
+          </div>
+        </Card>
+      )}
+      {step === 3 && (
+        <Card title="Review proposed changes">
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Roll number</th>
+                  <th>Student name</th>
+                  <th>Email</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.slice(0, 5).map((s, i) => (
+                  <tr key={s.roll}>
+                    <td>
+                      <strong>{s.roll}</strong>
+                    </td>
+                    <td>{s.name}</td>
+                    <td>{s.email}</td>
+                    <td>
+                      <Badge tone={i < 2 ? "green" : "blue"}>{i < 2 ? "Add" : "Update"}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="form-actions">
+            <Button variant="secondary" onClick={() => setStep(2)}>
+              Back
+            </Button>
+            <Button
+              onClick={() => {
+                setStep(4);
+                notify("39 student records imported successfully");
+              }}
+            >
+              Confirm import
+            </Button>
+          </div>
+        </Card>
+      )}
+      {step === 4 && (
+        <Card className="success-state">
+          <span>
+            <Check size={34} />
+          </span>
+          <h2>Import completed successfully</h2>
+          <p>
+            39 valid records were processed. 6 students were added and 33 existing records were
+            updated.
+          </p>
+          <div>
+            <Button variant="secondary" onClick={() => setStep(1)}>
+              Import another file
+            </Button>
+            <Button onClick={() => go("students")}>View student directory</Button>
+          </div>
+        </Card>
+      )}
+    </>
+  );
+}
+
+function Performance() {
+  return (
+    <>
+      <PageTitle
+        title="Academic performance"
+        description="Class-level trends across attendance and internal assessments."
+        actions={
+          <Button variant="secondary">
+            <Download size={16} /> Export analysis
+          </Button>
+        }
+      />
+      <div className="stats-grid four">
+        <StatCard
+          label="Class average"
+          value="82.6%"
+          note="↑ 3.4% this term"
+          icon={TrendingUp}
+          tone="green"
+        />
+        <StatCard
+          label="Top quartile"
+          value="91.2%"
+          note="11 students"
+          icon={Sparkles}
+          tone="violet"
+        />
+        <StatCard label="Attendance average" value="86.4%" note="Target: 80%" icon={UserCheck} />
+        <StatCard
+          label="Missing assessments"
+          value="5"
+          note="Across 4 students"
+          icon={AlertCircle}
+          tone="amber"
+        />
+      </div>
+      <div className="dashboard-grid">
+        <Card title="Assessment-wise performance" className="span-2">
+          <MiniBars />
+          <div className="legend">
+            <span>
+              <i className="blue" />
+              Class average
+            </span>
+            <span>
+              <i className="slate" />
+              Pass threshold
+            </span>
+          </div>
+        </Card>
+        <Card title="Attendance distribution">
+          <div className="donut">
+            <div>
+              <b>86%</b>
+              <span>Average</span>
+            </div>
+          </div>
+          <div className="donut-legend">
+            <span>
+              <i className="green" />
+              90–100% <b>18</b>
+            </span>
+            <span>
+              <i className="blue" />
+              75–89% <b>19</b>
+            </span>
+            <span>
+              <i className="amber" />
+              Below 75% <b>5</b>
+            </span>
+          </div>
+        </Card>
+        <Card title="Performance trend" className="span-2">
+          <TrendChart />
+        </Card>
+        <Card title="Students needing attention">
+          <div className="attention-list">
+            {students
+              .filter((s) => s.attendance < 80)
+              .map((s) => (
+                <div key={s.roll}>
+                  <span className="person">
+                    <i>
+                      {s.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .join("")}
+                    </i>
+                    <span>
+                      <strong>{s.name}</strong>
+                      <small>{s.roll}</small>
+                    </span>
+                  </span>
+                  <Badge tone="amber">{s.attendance}% attendance</Badge>
+                </div>
+              ))}
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Reports({ notify }: { notify: (s: string) => void }) {
+  const reports = [
+    ["Attendance", "Complete Attendance Register", "Complete_Attendance_Register_Sem5.xlsx"],
+    ["Attendance", "Monthly Attendance", "Attendance_December_2026.xlsx"],
+    ["Attendance", "Period-wise Attendance", "Periodwise_Attendance_Sem5.xlsx"],
+    ["Academic", "Internal Assessment Marks", "Internal_Marks_2026-27.xlsx"],
+    ["Academic", "Overall Academic Summary", "Academic_Summary_Sem5.xlsx"],
+    ["Student data", "Complete Student List", "CS_Student_List_2026.xlsx"],
+  ];
+  return (
+    <>
+      <PageTitle
+        title="Reports & exports"
+        description="Generate academic records in Excel, PDF or CSV format."
+      />
+      <Card title="Report filters">
+        <div className="report-filters">
+          <label>
+            <span>Academic year</span>
+            <select>
+              <option>2026–27</option>
+            </select>
+          </label>
+          <label>
+            <span>Semester</span>
+            <select>
+              <option>Semester 5</option>
+            </select>
+          </label>
+          <label>
+            <span>Date range</span>
+            <input type="text" defaultValue="01 Aug 2026 — 15 Dec 2026" />
+          </label>
+          <label>
+            <span>Student</span>
+            <select>
+              <option>All students</option>
+            </select>
+          </label>
+        </div>
+      </Card>
+      <div className="report-grid">
+        {reports.map(([cat, name, file]) => (
+          <Card key={name} className="report-card">
+            <span className="report-icon">
+              <FileBarChart size={20} />
+            </span>
+            <Badge tone="slate">{cat}</Badge>
+            <h3>{name}</h3>
+            <p>
+              {cat === "Attendance"
+                ? "Validated classroom attendance records with totals and percentage calculations."
+                : "Consolidated academic records for the selected term."}
+            </p>
+            <div>
+              <button onClick={() => notify(`${file} exported successfully`)}>
+                <FileSpreadsheet size={16} /> Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => notify(`${file.replace(".xlsx", ".pdf")} exported successfully`)}
+              >
+                <Download size={16} /> PDF
+              </button>
+              <button className="more">
+                <MoreHorizontal size={17} />
+              </button>
+            </div>
+          </Card>
+        ))}
+      </div>
+      <Card title="Download history">
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Report type</th>
+                <th>Generated by</th>
+                <th>Date & time</th>
+                <th>Format</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ["Attendance_December_2026.xlsx", "Monthly Attendance"],
+                ["Internal_Marks_2026-27.xlsx", "Internal Assessment Marks"],
+                ["CS_Student_List_2026.pdf", "Complete Student List"],
+              ].map((r, i) => (
+                <tr key={r[0]}>
+                  <td>
+                    <strong>{r[0]}</strong>
+                  </td>
+                  <td>{r[1]}</td>
+                  <td>Prof. Maya Iyer</td>
+                  <td>{14 - i} Dec 2026 · 04:20 PM</td>
+                  <td>
+                    <Badge tone="slate">{r[0].split(".")[1].toUpperCase()}</Badge>
+                  </td>
+                  <td>
+                    <button className="icon-only" onClick={() => notify(`${r[0]} downloaded`)}>
+                      <Download size={17} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function UserManagement({ notify }: { notify: (s: string) => void }) {
+  const [active, setActive] = useState<Record<string, boolean>>({ a: true, v: true, n: true });
+  const users = [
+    ["Prof. Maya Iyer", "maya.iyer@northfield.edu", "Professor", "Today, 09:42 AM", "m"],
+    ["Ananya Sen", "ananya.sen@northfield.edu", "Enumerator 1", "Today, 10:42 AM", "a"],
+    ["Vikram Joshi", "vikram.joshi@northfield.edu", "Enumerator 2", "Yesterday, 03:30 PM", "v"],
+    ["Neha Kapoor", "neha.kapoor@northfield.edu", "Enumerator 3", "12 Dec, 11:06 AM", "n"],
+  ];
+  return (
+    <>
+      <PageTitle
+        title="User management"
+        description="Manage professor and enumerator access to the academic portal."
+        actions={
+          <Button>
+            <Plus size={16} /> Invite enumerator
+          </Button>
+        }
+      />
+      <div className="user-grid">
+        {users.map((u) => {
+          const isActive = u[4] === "m" || active[u[4]];
+          return (
+            <Card key={u[1]} className="user-card">
+              <div className="user-top">
+                <span className="large-avatar">
+                  {u[0]
+                    .split(" ")
+                    .slice(-2)
+                    .map((n) => n[0])
+                    .join("")}
+                </span>
+                <button className="icon-only">
+                  <MoreHorizontal size={18} />
+                </button>
+              </div>
+              <h3>{u[0]}</h3>
+              <p>{u[1]}</p>
+              <div className="user-badges">
+                <Badge tone={u[4] === "m" ? "blue" : "slate"}>{u[2]}</Badge>
+                <Badge tone={isActive ? "green" : "red"}>{isActive ? "Active" : "Inactive"}</Badge>
+              </div>
+              <div className="last-active">
+                <Clock3 size={14} /> Last active {u[3]}
+              </div>
+              {u[4] !== "m" && (
+                <button
+                  className={`status-toggle ${isActive ? "on" : ""}`}
+                  onClick={() => {
+                    setActive({ ...active, [u[4]]: !isActive });
+                    notify(`${u[0]} ${isActive ? "deactivated" : "activated"}`);
+                  }}
+                >
+                  <i />
+                  <span>{isActive ? "Account enabled" : "Account disabled"}</span>
+                </button>
+              )}{" "}
+              {u[4] === "m" && (
+                <div className="master-note">
+                  <ShieldCheck size={15} /> Master administrator account
+                </div>
+              )}
+            </Card>
+          );
+        })}
+      </div>
+      <div className="security-note">
+        <ShieldCheck size={19} />
+        <div>
+          <strong>Role security</strong>
+          <p>
+            Enumerators can mark attendance and view published results. They cannot modify students,
+            assessments, roles or approved records.
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function AuditLogs() {
+  const rows = [
+    [
+      "Prof. Maya Iyer",
+      "Locked attendance",
+      "Attendance · 12 Dec 2026",
+      "15 Dec 2026 · 11:24 AM",
+      "Status changed from Under Review to Approved & Locked",
+    ],
+    [
+      "Ananya Sen",
+      "Submitted attendance",
+      "Attendance · 15 Dec 2026",
+      "15 Dec 2026 · 10:42 AM",
+      "126 period entries submitted for review",
+    ],
+    [
+      "Prof. Maya Iyer",
+      "Published marks",
+      "Internal Examination 1",
+      "14 Dec 2026 · 04:16 PM",
+      "42 student results made visible",
+    ],
+    [
+      "Vikram Joshi",
+      "Updated draft",
+      "Attendance · 05 Dec 2026",
+      "13 Dec 2026 · 03:30 PM",
+      "4 attendance entries updated",
+    ],
+    [
+      "Prof. Maya Iyer",
+      "Imported students",
+      "Student directory",
+      "10 Dec 2026 · 09:12 AM",
+      "6 records added, 33 updated",
+    ],
+  ];
+  return (
+    <>
+      <PageTitle
+        title="Audit logs"
+        description="A permanent history of administrative actions and record changes."
+        actions={
+          <Button variant="secondary">
+            <Download size={16} /> Export audit log
+          </Button>
+        }
+      />
+      <Card>
+        <div className="filter-bar">
+          <SearchBox value="" onChange={() => {}} placeholder="Search records..." />
+          <select>
+            <option>All users</option>
+          </select>
+          <select>
+            <option>All actions</option>
+          </select>
+          <input type="date" defaultValue="2026-12-15" />
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>User</th>
+                <th>Action</th>
+                <th>Record affected</th>
+                <th>Date & time</th>
+                <th>Change summary</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r[1] + r[2]}>
+                  <td>
+                    <span className="person">
+                      <i>
+                        {r[0]
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")}
+                      </i>
+                      {r[0]}
+                    </span>
+                  </td>
+                  <td>
+                    <strong>{r[1]}</strong>
+                  </td>
+                  <td>{r[2]}</td>
+                  <td>{r[3]}</td>
+                  <td className="summary-cell">{r[4]}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination />
+      </Card>
+    </>
+  );
+}
+
+function EnumeratorDashboard({ go }: { go: (p: string) => void }) {
+  return (
+    <>
+      <PageTitle
+        title="Good morning, Ananya"
+        description="Here’s your attendance workspace for Semester 5."
+        actions={
+          <Button onClick={() => go("mark")}>
+            <ClipboardCheck size={16} /> Mark attendance
+          </Button>
+        }
+      />
+      <div className="stats-grid four">
+        <StatCard label="Total students" value="42" note="B.Sc. CS · Semester 5" icon={Users} />
+        <StatCard
+          label="Pending submissions"
+          value="1"
+          note="Draft from 05 Dec"
+          icon={Clock3}
+          tone="amber"
+        />
+        <StatCard
+          label="Approved sessions"
+          value="24"
+          note="This semester"
+          icon={CheckCircle2}
+          tone="green"
+        />
+        <StatCard
+          label="Published assessments"
+          value="7"
+          note="Latest: IE 1"
+          icon={BookOpen}
+          tone="violet"
+        />
+      </div>
+      <div className="dashboard-grid">
+        <Card
+          title="Recent attendance sessions"
+          className="span-2"
+          action={
+            <button className="link" onClick={() => go("history")}>
+              View history <ArrowRight size={14} />
+            </button>
+          }
+        >
+          <div className="compact-list">
+            {sessions.slice(0, 4).map((s) => (
+              <button key={s.date} onClick={() => go("history")}>
+                <span className="date-tile">
+                  <b>{s.date.split(" ")[0]}</b>Dec
+                </span>
+                <span className="grow">
+                  <strong>{s.date}</strong>
+                  <small>
+                    {s.periods} CS periods · {s.time}
+                  </small>
+                </span>
+                <Badge>{s.status}</Badge>
+                <ChevronRight size={16} />
+              </button>
+            ))}
+          </div>
+        </Card>
+        <Card title="Today’s class">
+          <div className="today-card">
+            <span>
+              <Calendar size={24} />
+            </span>
+            <h3>15 December 2026</h3>
+            <p>3 CS periods scheduled</p>
+            <div>
+              <span>Session status</span>
+              <Badge>Under Review</Badge>
+            </div>
+            <Button variant="secondary" onClick={() => go("history")}>
+              View submitted attendance
+            </Button>
+          </div>
+        </Card>
+        <Card title="Recent activity" className="span-2">
+          <div className="activity-row">
+            {[
+              [
+                "Attendance submitted",
+                "15 Dec · 3 periods",
+                "42 minutes ago",
+                ClipboardCheck,
+                "blue",
+              ],
+              ["Results published", "Internal Examination 1", "Yesterday", BookOpen, "violet"],
+              ["Attendance approved", "12 Dec · 2 periods", "Yesterday", CheckCircle2, "green"],
+            ].map(([t, d, time, Icon, tone]) => (
+              <div key={String(t)}>
+                <span className={`activity-icon tone-${tone}`}>
+                  <Icon size={16} />
+                </span>
+                <p>
+                  <strong>{String(t)}</strong>
+                  <small>{String(d)}</small>
+                </p>
+                <time>{String(time)}</time>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="Quick access">
+          <div className="quick-grid single">
+            {[
+              [ClipboardCheck, "Mark attendance", "mark"],
+              [History, "Attendance history", "history"],
+              [BookOpen, "Published marks", "internal"],
+              [Users, "Student directory", "directory"],
+            ].map(([Icon, l, p]) => (
+              <button key={String(l)} onClick={() => go(String(p))}>
+                <span>
+                  <Icon size={17} />
+                </span>
+                {String(l)}
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function MarkAttendance({ notify, go }: { notify: (s: string) => void; go: (p: string) => void }) {
+  const [step, setStep] = useState(1);
+  const [periods, setPeriods] = useState(3);
+  const [attendance, setAttendance] = useState<Record<string, boolean[]>>(() =>
+    Object.fromEntries(students.map((s) => [s.roll, [true, true, true]])),
+  );
+  const [confirm, setConfirm] = useState(false);
+  const toggle = (roll: string, p: number) =>
+    setAttendance({ ...attendance, [roll]: attendance[roll].map((v, i) => (i === p ? !v : v)) });
+  const submit = () => {
+    setConfirm(false);
+    notify("Attendance submitted to Prof. Maya Iyer");
+    go("history");
+  };
+  return (
+    <>
+      <PageTitle
+        title="Mark attendance"
+        description="Create and submit period-wise classroom attendance."
+      />
+      <div className="stepper attendance-steps">
+        {["Session details", "Mark attendance", "Review & submit"].map((s, i) => (
+          <div className={step > i ? "active" : ""} key={s}>
+            <b>{i + 1}</b>
+            <span>{s}</span>
+          </div>
+        ))}
+      </div>
+      {step === 1 && (
+        <div className="form-layout">
+          <Card title="Class session details">
+            <div className="form-grid">
+              <label>
+                <span>Class date</span>
+                <input type="date" defaultValue="2026-12-16" />
+              </label>
+              <label>
+                <span>Number of CS periods</span>
+                <select value={periods} onChange={(e) => setPeriods(Number(e.target.value))}>
+                  <option value="1">1 period</option>
+                  <option value="2">2 periods</option>
+                  <option value="3">3 periods</option>
+                  <option value="4">4 periods</option>
+                </select>
+              </label>
+            </div>
+            <div className="availability">
+              <CheckCircle2 size={18} />
+              <div>
+                <strong>No attendance session exists for this date</strong>
+                <span>You can proceed to mark attendance for all 42 students.</span>
+              </div>
+            </div>
+            <div className="form-actions">
+              <span />
+              <Button onClick={() => setStep(2)}>
+                Continue to attendance <ArrowRight size={16} />
+              </Button>
+            </div>
+          </Card>
+          <Card title="Before you begin" className="side-guide">
+            <ul className="checklist">
+              <li>
+                <Check size={15} />
+                Confirm the class date and period count.
+              </li>
+              <li>
+                <Check size={15} />
+                All students default to Present.
+              </li>
+              <li>
+                <Check size={15} />
+                Review period totals before submitting.
+              </li>
+              <li>
+                <Lock size={15} />
+                Approved records cannot be edited.
+              </li>
+            </ul>
+          </Card>
+        </div>
+      )}
+      {step === 2 && (
+        <Card>
+          <div className="attendance-toolbar">
+            <SearchBox value="" onChange={() => {}} placeholder="Search student..." />
+            <span className="period-summary">
+              {Array.from({ length: periods }).map((_, i) => (
+                <b key={i}>
+                  P{i + 1}: {students.filter((s) => attendance[s.roll][i]).length} present
+                </b>
+              ))}
+            </span>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                setAttendance(Object.fromEntries(students.map((s) => [s.roll, [true, true, true]])))
+              }
+            >
+              <Check size={15} /> All present
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() =>
+                setAttendance(
+                  Object.fromEntries(students.map((s) => [s.roll, [false, false, false]])),
+                )
+              }
+            >
+              <X size={15} /> All absent
+            </Button>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Roll number</th>
+                  <th>Student</th>
+                  {Array.from({ length: periods }).map((_, i) => (
+                    <th key={i}>Period {i + 1}</th>
+                  ))}
+                  <th>Present</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s) => (
+                  <tr key={s.roll}>
+                    <td>
+                      <strong>{s.roll}</strong>
+                    </td>
+                    <td>{s.name}</td>
+                    {Array.from({ length: periods }).map((_, i) => (
+                      <td key={i}>
+                        <button
+                          className={`toggle-attendance ${attendance[s.roll][i] ? "present" : "absent"}`}
+                          onClick={() => toggle(s.roll, i)}
+                        >
+                          {attendance[s.roll][i] ? (
+                            <>
+                              <Check size={15} /> Present
+                            </>
+                          ) : (
+                            <>
+                              <X size={15} /> Absent
+                            </>
+                          )}
+                        </button>
+                      </td>
+                    ))}
+                    <td>
+                      <strong>
+                        {attendance[s.roll].slice(0, periods).filter(Boolean).length} / {periods}
+                      </strong>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="review-actions">
+            <Button variant="secondary" onClick={() => setStep(1)}>
+              <ArrowLeft size={16} /> Back
+            </Button>
+            <Button onClick={() => setStep(3)}>
+              Review attendance <ArrowRight size={16} />
+            </Button>
+          </div>
+        </Card>
+      )}
+      {step === 3 && (
+        <>
+          <div className="review-stats">
+            <Card>
+              <span>Students</span>
+              <b>42</b>
+              <small>Complete class list</small>
+            </Card>
+            <Card>
+              <span>Total present</span>
+              <b>
+                {
+                  Object.values(attendance)
+                    .flatMap((a) => a.slice(0, periods))
+                    .filter(Boolean).length
+                }
+              </b>
+              <small>Across {periods} periods</small>
+            </Card>
+            <Card>
+              <span>Total absent</span>
+              <b>
+                {42 * periods -
+                  Object.values(attendance)
+                    .flatMap((a) => a.slice(0, periods))
+                    .filter(Boolean).length}
+              </b>
+              <small>Across {periods} periods</small>
+            </Card>
+            <Card>
+              <span>Completion</span>
+              <b>100%</b>
+              <small className="success">Ready to submit</small>
+            </Card>
+          </div>
+          <Card title="Submission summary">
+            <dl className="detail-list horizontal">
+              <div>
+                <dt>Class date</dt>
+                <dd>16 December 2026</dd>
+              </div>
+              <div>
+                <dt>CS periods</dt>
+                <dd>{periods}</dd>
+              </div>
+              <div>
+                <dt>Submitted by</dt>
+                <dd>Ananya Sen</dd>
+              </div>
+              <div>
+                <dt>Approval</dt>
+                <dd>Prof. Maya Iyer</dd>
+              </div>
+            </dl>
+            <div className="submit-note">
+              <AlertCircle size={18} />
+              <p>
+                After submission, you cannot edit this session unless the professor returns it for
+                correction.
+              </p>
+            </div>
+            <div className="review-actions">
+              <Button variant="secondary" onClick={() => setStep(2)}>
+                Back to attendance
+              </Button>
+              <Button onClick={() => setConfirm(true)}>
+                <ClipboardCheck size={16} /> Submit for approval
+              </Button>
+            </div>
+          </Card>
+        </>
+      )}
+      {confirm && (
+        <Modal
+          title="Submit attendance?"
+          onClose={() => setConfirm(false)}
+          icon={<ClipboardCheck size={22} />}
+        >
+          <p>
+            This will submit attendance for <strong>16 December 2026</strong> to Prof. Maya Iyer for
+            review.
+          </p>
+          <div className="modal-actions">
+            <Button variant="secondary" onClick={() => setConfirm(false)}>
+              Cancel
+            </Button>
+            <Button onClick={submit}>Confirm submission</Button>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+function AttendanceHistory() {
+  return (
+    <>
+      <PageTitle
+        title="Attendance history"
+        description="View your submitted, reviewed and approved attendance sessions."
+      />
+      <Card>
+        <FilterBar search="" setSearch={() => {}} />
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>CS periods</th>
+                <th>Submission status</th>
+                <th>Submitted at</th>
+                <th>Approval status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr key={s.date}>
+                  <td>
+                    <strong>{s.date}</strong>
+                  </td>
+                  <td>{s.periods} periods</td>
+                  <td>
+                    <Badge tone={s.status === "Draft" ? "amber" : "blue"}>
+                      {s.status === "Draft" ? "Draft" : "Submitted"}
+                    </Badge>
+                  </td>
+                  <td>{s.time}</td>
+                  <td>
+                    <Badge>
+                      {s.status === "Approved & Locked"
+                        ? "Approved & Locked"
+                        : s.status === "Draft"
+                          ? "Not submitted"
+                          : "Pending review"}
+                    </Badge>
+                  </td>
+                  <td>
+                    <button className="table-action">
+                      View <ChevronRight size={15} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Pagination />
+      </Card>
+    </>
+  );
+}
+
+function PublishedMarks() {
+  const [selected, setSelected] = useState("Internal Examination 1");
+  const assessment = assessments.find((a) => a.name === selected) || assessments[0];
+  return (
+    <>
+      <PageTitle
+        title="Published internal marks"
+        description="View-only results published by the professor."
+      />
+      <div className="readonly-note">
+        <ShieldCheck size={18} />
+        <div>
+          <strong>Published results are read-only</strong>
+          <p>Only the professor can create, modify, publish or lock assessment marks.</p>
+        </div>
+      </div>
+      <div className="marks-layout">
+        <Card title="Assessments" className="assessment-nav">
+          {assessments
+            .filter((a) => a.status !== "Draft")
+            .map((a) => (
+              <button
+                className={selected === a.name ? "active" : ""}
+                onClick={() => setSelected(a.name)}
+                key={a.name}
+              >
+                <span>
+                  <strong>{a.name}</strong>
+                  <small>
+                    {a.category} · {a.max} marks
+                  </small>
+                </span>
+                <Badge>{a.status}</Badge>
+              </button>
+            ))}
+        </Card>
+        <Card title={assessment.name} className="grow">
+          <div className="assessment-meta">
+            <span>{assessment.category}</span>
+            <span>{assessment.date}</span>
+            <span>Maximum: {assessment.max}</span>
+          </div>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Roll number</th>
+                  <th>Student name</th>
+                  <th>Marks</th>
+                  <th>Percentage</th>
+                  <th>Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((s, i) => {
+                  const mark = Math.round((s.score / 100) * assessment.max);
+                  return (
+                    <tr key={s.roll}>
+                      <td>
+                        <strong>{s.roll}</strong>
+                      </td>
+                      <td>{s.name}</td>
+                      <td>
+                        <strong>
+                          {mark} / {assessment.max}
+                        </strong>
+                      </td>
+                      <td>{Math.round((mark / assessment.max) * 100)}%</td>
+                      <td>
+                        <Badge tone={i === 4 ? "amber" : "green"}>
+                          {i === 4 ? "Pass" : "Good standing"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Directory() {
+  const [search, setSearch] = useState("");
+  return (
+    <>
+      <PageTitle
+        title="Student directory"
+        description="View student contact details and academic summaries."
+      />
+      <Card>
+        <div className="filter-bar">
+          <SearchBox value={search} onChange={setSearch} placeholder="Search students..." />
+          <select>
+            <option>All academic statuses</option>
+          </select>
+        </div>
+        <div className="student-card-grid">
+          {students
+            .filter((s) => s.name.toLowerCase().includes(search.toLowerCase()))
+            .map((s) => (
+              <div className="student-mini" key={s.roll}>
+                <span>
+                  {s.name
+                    .split(" ")
+                    .map((n) => n[0])
+                    .join("")}
+                </span>
+                <div>
+                  <h3>{s.name}</h3>
+                  <p>{s.roll} · B.Sc. CS</p>
+                  <small>
+                    <Mail size={13} />
+                    {s.email}
+                  </small>
+                </div>
+                <div>
+                  <b>{s.attendance}%</b>
+                  <small>Attendance</small>
+                </div>
+              </div>
+            ))}
+        </div>
+      </Card>
+    </>
+  );
+}
+
+function MyAccount() {
+  return (
+    <>
+      <PageTitle
+        title="My account"
+        description="Manage your profile and notification preferences."
+      />
+      <div className="form-layout">
+        <Card title="Profile information">
+          <div className="account-profile">
+            <span className="large-avatar">AS</span>
+            <div>
+              <h3>Ananya Sen</h3>
+              <p>Enumerator 1 · Active account</p>
+            </div>
+          </div>
+          <div className="form-grid">
+            <label>
+              <span>Full name</span>
+              <input defaultValue="Ananya Sen" />
+            </label>
+            <label>
+              <span>Email address</span>
+              <input defaultValue="ananya.sen@northfield.edu" />
+            </label>
+            <label>
+              <span>Role</span>
+              <input disabled defaultValue="Enumerator 1" />
+            </label>
+            <label>
+              <span>Department</span>
+              <input disabled defaultValue="Computer Science" />
+            </label>
+          </div>
+          <div className="form-actions">
+            <span />
+            <Button>Save changes</Button>
+          </div>
+        </Card>
+        <Card title="Notification preferences" className="side-guide">
+          <div className="setting-row">
+            <div>
+              <strong>Approval updates</strong>
+              <span>When attendance is approved or returned</span>
+            </div>
+            <button className="status-toggle on">
+              <i />
+            </button>
+          </div>
+          <div className="setting-row">
+            <div>
+              <strong>Published marks</strong>
+              <span>When new assessment results are available</span>
+            </div>
+            <button className="status-toggle on">
+              <i />
+            </button>
+          </div>
+          <div className="setting-row">
+            <div>
+              <strong>Email summaries</strong>
+              <span>Weekly activity digest</span>
+            </div>
+            <button className="status-toggle">
+              <i />
+            </button>
+          </div>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Pagination() {
+  return (
+    <div className="pagination">
+      <span>Showing 1–5 of 12 records</span>
+      <div>
+        <button disabled>
+          <ChevronDown size={15} />
+        </button>
+        <button className="active">1</button>
+        <button>2</button>
+        <button>3</button>
+        <button>
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function Modal({
+  title,
+  children,
+  onClose,
+  icon,
+}: {
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
+  icon: React.ReactNode;
+}) {
+  return (
+    <div className="modal-backdrop" onMouseDown={onClose}>
+      <div className="modal" onMouseDown={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <span>{icon}</span>
+          <h2>{title}</h2>
+          <button onClick={onClose}>
+            <X size={19} />
+          </button>
+        </div>
+        <div className="modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function Login({ onLogin }: { onLogin: (r: Role) => void }) {
+  const [role, setRole] = useState<Role>("professor");
+  return (
+    <main className="login-page">
+      <div className="login-brand">
+        <span>
+          <GraduationCap size={29} />
+        </span>
+        <div>
+          <strong>Northfield College</strong>
+          <small>Computer Science Department</small>
+        </div>
+      </div>
+      <div className="login-panel">
+        <section className="login-intro">
+          <div>
+            <Badge tone="blue">Academic year 2026–27</Badge>
+            <h1>Academic management, built for the classroom.</h1>
+            <p>
+              One secure workspace for attendance, assessments, student performance and department
+              records.
+            </p>
+          </div>
+          <div className="login-metrics">
+            <div>
+              <b>42</b>
+              <span>Students enrolled</span>
+            </div>
+            <div>
+              <b>142</b>
+              <span>CS periods tracked</span>
+            </div>
+            <div>
+              <b>86.4%</b>
+              <span>Avg. attendance</span>
+            </div>
+          </div>
+          <small>Demonstration portal · All records shown are fictional</small>
+        </section>
+        <section className="login-form">
+          <div className="login-copy">
+            <h2>Welcome back</h2>
+            <p>Select your workspace and sign in to continue.</p>
+          </div>
+          <div className="role-switch">
+            <button
+              className={role === "professor" ? "active" : ""}
+              onClick={() => setRole("professor")}
+            >
+              <ShieldCheck size={18} />
+              <span>
+                <strong>Professor</strong>
+                <small>Master portal</small>
+              </span>
+            </button>
+            <button
+              className={role === "enumerator" ? "active" : ""}
+              onClick={() => setRole("enumerator")}
+            >
+              <ClipboardCheck size={18} />
+              <span>
+                <strong>Enumerator</strong>
+                <small>Attendance portal</small>
+              </span>
+            </button>
+          </div>
+          <label>
+            <span>Email address</span>
+            <div className="input-icon">
+              <Mail size={17} />
+              <input
+                defaultValue={
+                  role === "professor" ? "maya.iyer@northfield.edu" : "ananya.sen@northfield.edu"
+                }
+              />
+            </div>
+          </label>
+          <label>
+            <span>Password</span>
+            <input type="password" defaultValue="demopassword" />
+          </label>
+          <div className="login-options">
+            <label>
+              <input type="checkbox" defaultChecked /> Remember me
+            </label>
+            <button>Forgot password?</button>
+          </div>
+          <Button className="login-button" onClick={() => onLogin(role)}>
+            Sign in to {role === "professor" ? "Professor" : "Enumerator"} Portal{" "}
+            <ArrowRight size={16} />
+          </Button>
+          <p className="demo-hint">
+            <Sparkles size={14} /> Demo mode — any credentials will work
+          </p>
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function AppShell({ role, onLogout }: { role: Role; onLogout: () => void }) {
+  const [page, setPage] = useState("dashboard");
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [profileOpen, setProfileOpen] = useState(false);
+  const nav = role === "professor" ? professorNav : enumeratorNav;
+  const notify = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(""), 2800);
+  };
+  const go = (p: string) => {
+    setPage(p);
+    setMobileOpen(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const content = useMemo(() => {
+    if (role === "professor") {
+      const pages: Record<string, React.ReactNode> = {
+        dashboard: <ProfessorDashboard go={go} />,
+        attendance: <AttendanceList go={go} />,
+        review: <AttendanceReview go={go} notify={notify} />,
+        assessments: <AssessmentList go={go} />,
+        "create-assessment": <CreateAssessment go={go} notify={notify} />,
+        marks: <MarksEntry go={go} notify={notify} />,
+        students: <StudentList go={go} />,
+        profile: <StudentProfile go={go} />,
+        import: <ImportWorkflow go={go} notify={notify} />,
+        performance: <Performance />,
+        reports: <Reports notify={notify} />,
+        users: <UserManagement notify={notify} />,
+        audit: <AuditLogs />,
+      };
+      return pages[page] || pages.dashboard;
+    }
+    const pages: Record<string, React.ReactNode> = {
+      dashboard: <EnumeratorDashboard go={go} />,
+      mark: <MarkAttendance notify={notify} go={go} />,
+      history: <AttendanceHistory />,
+      internal: <PublishedMarks />,
+      directory: <Directory />,
+      account: <MyAccount />,
+    };
+    return pages[page] || pages.dashboard;
+  }, [page, role]);
+  const activeNav =
+    page === "review"
+      ? "attendance"
+      : page === "create-assessment" || page === "marks"
+        ? "assessments"
+        : page === "profile" || page === "import"
+          ? "students"
+          : page;
+  return (
+    <div className={`app-shell ${collapsed ? "sidebar-collapsed" : ""}`}>
+      {mobileOpen && (
+        <button
+          className="mobile-overlay"
+          onClick={() => setMobileOpen(false)}
+          aria-label="Close navigation"
+        />
+      )}
+      <aside className={mobileOpen ? "mobile-open" : ""}>
+        <div className="brand">
+          <span>
+            <GraduationCap size={23} />
+          </span>
+          <div>
+            <strong>CS Academic</strong>
+            <small>Northfield College</small>
+          </div>
+        </div>
+        <button className="collapse-btn" onClick={() => setCollapsed(!collapsed)}>
+          <ChevronRight size={16} />
+        </button>
+        <div className="portal-label">
+          {role === "professor" ? "Professor master portal" : "Enumerator portal"}
+        </div>
+        <nav>
+          {nav.map(([id, label, Icon]) => (
+            <button
+              key={id}
+              onClick={() => go(id)}
+              className={activeNav === id ? "active" : ""}
+              title={label}
+            >
+              <Icon size={19} />
+              <span>{label}</span>
+              {activeNav === id && <i />}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <button onClick={() => notify("Help centre opened")}>
+            <Activity size={19} />
+            <span>Help & support</span>
+          </button>
+          <div className="sidebar-user">
+            <span>{role === "professor" ? "MI" : "AS"}</span>
+            <div>
+              <strong>{role === "professor" ? "Prof. Maya Iyer" : "Ananya Sen"}</strong>
+              <small>{role === "professor" ? "Master administrator" : "Enumerator 1"}</small>
+            </div>
+            <button onClick={onLogout}>
+              <LogOut size={17} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <div className="app-body">
+        <header>
+          <button className="mobile-menu" onClick={() => setMobileOpen(true)}>
+            <Menu size={20} />
+          </button>
+          <div className="term-label">
+            <Calendar size={16} />
+            <span>Semester 5 · 2026–27</span>
+          </div>
+          <div className="header-actions">
+            <button className="header-search">
+              <Search size={17} />
+              <span>Search portal...</span>
+              <kbd>⌘ K</kbd>
+            </button>
+            <button className="notification" onClick={() => notify("No new notifications")}>
+              <Bell size={19} />
+              <i />
+            </button>
+            <button className="profile-button" onClick={() => setProfileOpen(!profileOpen)}>
+              <span>{role === "professor" ? "MI" : "AS"}</span>
+              <div>
+                <strong>{role === "professor" ? "Maya Iyer" : "Ananya Sen"}</strong>
+                <small>{role === "professor" ? "Professor" : "Enumerator 1"}</small>
+              </div>
+              <ChevronDown size={15} />
+            </button>
+          </div>
+          {profileOpen && (
+            <div className="profile-menu">
+              <button
+                onClick={() => {
+                  if (role === "enumerator") go("account");
+                  setProfileOpen(false);
+                }}
+              >
+                <User size={16} /> My profile
+              </button>
+              <button>
+                <Settings size={16} /> Preferences
+              </button>
+              <hr />
+              <button onClick={onLogout}>
+                <LogOut size={16} /> Sign out
+              </button>
+            </div>
+          )}
+        </header>
+        <main className="content">
+          {content}
+          <footer>Northfield College · CS Academic Portal · Demonstration data only</footer>
+        </main>
+      </div>
+      {toast && (
+        <div className="toast">
+          <CheckCircle2 size={18} />
+          <span>{toast}</span>
+          <button onClick={() => setToast("")}>
+            <X size={15} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
-  return <div className="min-h-screen flex items-center justify-center"></div>
+  const [role, setRole] = useState<Role | null>(null);
+  return role ? (
+    <AppShell role={role} onLogout={() => setRole(null)} />
+  ) : (
+    <Login onLogin={setRole} />
+  );
 }
